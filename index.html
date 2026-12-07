@@ -1,0 +1,2546 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bảo tàng Lịch sử Việt Nam Tương tác • Interactive Vietnam History 3D Museum</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --gold: #e0b857;
+      --gold-dark: #9c7621;
+      --panel-bg: rgba(14, 17, 23, 0.86);
+      --panel-border: rgba(224, 184, 87, 0.35);
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --accent-red: #991b1b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0d12;
+      color: var(--text-main);
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Bilingual visibility modes */
+    body.lang-both .vi-text { display: block; }
+    body.lang-both .en-text { display: block; font-size: 0.82em; opacity: 0.82; color: var(--text-sub); }
+    body.lang-vi .vi-text { display: block; }
+    body.lang-vi .en-text { display: none !important; }
+    body.lang-en .vi-text { display: none !important; }
+    body.lang-en .en-text { display: block; font-size: 1em; opacity: 1; color: var(--text-main); }
+
+    span.vi-text, span.en-text { display: inline; }
+    body.lang-both span.en-text { font-size: 0.86em; margin-left: 4px; }
+    body.lang-vi span.en-text { display: none !important; }
+    body.lang-en span.vi-text { display: none !important; }
+
+    /* Top HUD */
+    #top-hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 10px 14px;
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #museum-header {
+      max-width: 440px;
+    }
+
+    #museum-header .tag {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    #museum-header h1 {
+      font-size: 16px;
+      line-height: 1.25;
+      font-weight: 700;
+    }
+
+    #room-badge {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12.5px;
+      color: #fde68a;
+    }
+
+    #top-right-controls {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .lang-toolbar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .hud-btn:hover {
+      border-color: var(--gold);
+      background: rgba(224, 184, 87, 0.16);
+    }
+
+    .hud-btn.active {
+      background: var(--gold);
+      color: #111318;
+      border-color: var(--gold);
+      font-weight: 700;
+    }
+
+    #era-nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 680px;
+    }
+
+    .era-btn {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-main);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .era-btn:hover, .era-btn.active {
+      border-color: var(--gold);
+      background: rgba(224, 184, 87, 0.2);
+    }
+
+    /* Minimap */
+    #minimap-box {
+      position: fixed;
+      top: 126px;
+      right: 14px;
+      z-index: 10;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #minimap-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gold);
+      margin-bottom: 5px;
+      text-align: center;
+    }
+
+    #minimap-canvas {
+      display: block;
+      border-radius: 6px;
+      background: #0b0e14;
+      cursor: pointer;
+    }
+
+    /* Center Crosshair & Interaction Prompt */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid rgba(0, 0, 0, 0.6);
+      z-index: 9;
+      pointer-events: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    #crosshair.active {
+      transform: scale(1.8);
+      background: var(--gold);
+    }
+
+    #interact-prompt {
+      position: fixed;
+      bottom: 112px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid var(--gold);
+      border-radius: 12px;
+      padding: 9px 16px;
+      text-align: center;
+      pointer-events: none;
+      display: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      max-width: 90vw;
+    }
+
+    #interact-prompt .prompt-main {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #fde68a;
+    }
+
+    /* Bottom HUD: Virtual WASD + Legend */
+    #bottom-hud {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .wasd-pad {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 40px);
+      gap: 5px;
+      pointer-events: auto;
+      background: rgba(14, 17, 23, 0.72);
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .v-key {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 7px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .v-key:active, .v-key.pressed {
+      background: var(--gold);
+      color: #111318;
+      border-color: var(--gold);
+    }
+
+    .v-key-w { grid-column: 2; grid-row: 1; }
+    .v-key-a { grid-column: 1; grid-row: 2; }
+    .v-key-s { grid-column: 2; grid-row: 2; }
+    .v-key-d { grid-column: 3; grid-row: 2; }
+
+    #controls-legend {
+      font-size: 12px;
+      line-height: 1.45;
+      max-width: 460px;
+    }
+
+    /* Welcome Overlay */
+    #welcome-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(7, 9, 13, 0.84);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .welcome-card {
+      max-width: 640px;
+      width: 100%;
+      background: #131720;
+      border: 1.5px solid var(--gold);
+      border-radius: 16px;
+      padding: 24px 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .welcome-card h2 {
+      font-size: 22px;
+      color: #fff;
+      margin-bottom: 6px;
+    }
+
+    .welcome-card p.desc {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text-sub);
+      margin-bottom: 18px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-red), #7f1d1d);
+      color: #fff;
+      border: 1px solid var(--gold);
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.12);
+    }
+
+    /* Artifact Detail Dossier Modal */
+    #dossier-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(5, 7, 11, 0.88);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    #dossier-modal.open {
+      display: flex;
+    }
+
+    .dossier-shell {
+      width: 100%;
+      max-width: 1080px;
+      max-height: 92vh;
+      background: #121620;
+      border: 1.5px solid var(--gold);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    }
+
+    .dossier-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 14px 20px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      gap: 12px;
+    }
+
+    .dossier-body {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 18px;
+      padding: 18px 20px;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 860px) {
+      .dossier-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Image Inspector & Study Adjustment Panel */
+    .inspector-box {
+      background: #0b0e14;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .image-stage {
+      position: relative;
+      height: 310px;
+      background: #07090d;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .image-stage:active {
+      cursor: grabbing;
+    }
+
+    #dossier-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      transform-origin: center center;
+      transition: transform 0.06s linear;
+      pointer-events: none;
+    }
+
+    .img-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(0, 0, 0, 0.72);
+      border: 1px solid rgba(224, 184, 87, 0.45);
+      color: #fde68a;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 14px;
+      font-size: 12px;
+    }
+
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 3px;
+      color: #cbd5e1;
+    }
+
+    .slider-item input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .tool-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .tool-chip.active {
+      background: var(--gold);
+      color: #111318;
+      border-color: var(--gold);
+      font-weight: 700;
+    }
+
+    .study-note {
+      font-size: 11.5px;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 3px solid #f59e0b;
+      padding: 7px 10px;
+      border-radius: 4px;
+      line-height: 1.4;
+    }
+
+    .info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .section-block {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .section-block h4 {
+      font-size: 13px;
+      color: var(--gold);
+      margin-bottom: 5px;
+    }
+
+    .section-block p {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    .dossier-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: rgba(255, 255, 255, 0.03);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      gap: 10px;
+    }
+  </style>
+</head>
+<body class="lang-both">
+  <div id="canvas-container"></div>
+  <div id="crosshair"></div>
+
+  <div id="top-hud">
+    <div id="museum-header" class="hud-card">
+      <div class="tag">
+        <span class="vi-text">BẢO TÀNG LỊCH SỬ SỐ • CHƯƠNG TRÌNH LỊCH SỬ 12</span>
+        <span class="en-text">DIGITAL HISTORY MUSEUM • GRADE 12 CURRICULUM</span>
+      </div>
+      <h1>
+        <span class="vi-text">BẢO TÀNG LỊCH SỬ VIỆT NAM (1945 – NAY)</span>
+        <span class="en-text">VIETNAM HISTORY INTERACTIVE MUSEUM (1945 – PRESENT)</span>
+      </h1>
+      <div id="room-badge">
+        <span id="room-name-vi" class="vi-text">Gian 1: Cách mạng tháng Tám năm 1945</span>
+        <span id="room-name-en" class="en-text">Hall 1: The August Revolution of 1945</span>
+      </div>
+    </div>
+
+    <div id="top-right-controls">
+      <div class="lang-toolbar hud-card">
+        <button type="button" class="hud-btn active" data-lang="both" onclick="setLanguageMode('both')">
+          <span class="vi-text">Song ngữ Việt - Anh</span>
+          <span class="en-text">Bilingual VI - EN</span>
+        </button>
+        <button type="button" class="hud-btn" data-lang="vi" onclick="setLanguageMode('vi')">
+          <span class="vi-text">Chỉ Tiếng Việt</span>
+          <span class="en-text">Vietnamese Only</span>
+        </button>
+        <button type="button" class="hud-btn" data-lang="en" onclick="setLanguageMode('en')">
+          <span class="vi-text">Chỉ Tiếng Anh</span>
+          <span class="en-text">English Only</span>
+        </button>
+        <button type="button" class="hud-btn" onclick="openArtifactListModal()">
+          <span class="vi-text">Hồ sơ hiện vật (12)</span>
+          <span class="en-text">Exhibits Dossier (12)</span>
+        </button>
+      </div>
+
+      <div id="era-nav"></div>
+    </div>
+  </div>
+
+  <div id="minimap-box">
+    <div id="minimap-title">
+      <span class="vi-text">SƠ ĐỒ GIAN (Click để dịch chuyển)</span>
+      <span class="en-text">HALL MAP (Click to teleport)</span>
+    </div>
+    <canvas id="minimap-canvas" width="210" height="115"></canvas>
+  </div>
+
+  <div id="interact-prompt">
+    <div id="prompt-vi" class="prompt-main vi-text">[Click vào hiện vật hoặc bấm E để xem hồ sơ chi tiết]</div>
+    <div id="prompt-en" class="en-text">[Click exhibit or press E to view detailed dossier]</div>
+  </div>
+
+  <div id="bottom-hud">
+    <div class="wasd-pad" aria-label="Virtual WASD controls">
+      <button type="button" class="v-key v-key-w" data-key="KeyW">W</button>
+      <button type="button" class="v-key v-key-a" data-key="KeyA">A</button>
+      <button type="button" class="v-key v-key-s" data-key="KeyS">S</button>
+      <button type="button" class="v-key v-key-d" data-key="KeyD">D</button>
+    </div>
+
+    <div id="controls-legend" class="hud-card">
+      <div>
+        <span class="vi-text"><strong>Di chuyển:</strong> W A S D / Mũi tên • <strong>Chạy nhanh:</strong> Shift</span>
+        <span class="en-text"><strong>Move:</strong> W A S D / Arrows • <strong>Sprint:</strong> Shift</span>
+      </div>
+      <div>
+        <span class="vi-text"><strong>Xoay góc nhìn:</strong> Kéo chuột / Click kéo chuột</span>
+        <span class="en-text"><strong>Look around:</strong> Drag mouse</span>
+      </div>
+      <div>
+        <span class="vi-text"><strong>Xem hồ sơ:</strong> Click hiện vật hoặc bấm <strong>E</strong></span>
+        <span class="en-text"><strong>Open dossier:</strong> Click exhibit or press <strong>E</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="welcome-overlay">
+    <div class="welcome-card">
+      <div style="display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);font-size:11px;font-weight:700;margin-bottom:10px;">
+        <span class="vi-text">CHƯƠNG TRÌNH LỊCH SỬ LỚP 12 • TRƯNG BÀY 3D TƯƠNG TÁC</span>
+        <span class="en-text">GRADE 12 HISTORY CURRICULUM • INTERACTIVE 3D EXHIBITION</span>
+      </div>
+      <h2>
+        <span class="vi-text">BẢO TÀNG LỊCH SỬ VIỆT NAM TRỰC TUYẾN</span>
+        <span class="en-text">INTERACTIVE VIETNAM HISTORY 3D MUSEUM</span>
+      </h2>
+      <p class="desc">
+        <span class="vi-text">Khám phá 4 không gian trưng bày tái hiện lịch sử Việt Nam từ Cách mạng tháng Tám năm 1945 đến công cuộc Đổi mới (1986 – nay) qua 3 phong cách kiến trúc bảo tàng đặc trưng. Sử dụng phím W A S D để bước đi, kéo chuột để quan sát và ấn vào từng hiện vật để mở hồ sơ tư liệu chi tiết.</span>
+        <span class="en-text">Explore 4 exhibition halls depicting Vietnamese history from the August Revolution of 1945 to the Đổi Mới renovation era (1986–present) across 3 authentic museum architectural styles. Use W A S D to walk, drag the mouse to look around, and click any exhibit to open its detailed historical dossier.</span>
+      </p>
+      <button type="button" class="btn-primary" onclick="startMuseumTour()">
+        <span class="vi-text">Bắt đầu tham quan Bảo tàng</span>
+        <span class="en-text">Enter the Exhibition Halls</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="dossier-modal">
+    <div class="dossier-shell">
+      <div class="dossier-top">
+        <div>
+          <div style="font-size:12px;color:var(--gold);font-weight:700;">
+            <span id="dossier-era-vi" class="vi-text"></span>
+            <span id="dossier-era-en" class="en-text"></span>
+          </div>
+          <h3 id="dossier-heading" style="font-size:18px;margin-top:2px;">
+            <span id="dossier-title-vi" class="vi-text"></span>
+            <span id="dossier-title-en" class="en-text"></span>
+          </h3>
+        </div>
+        <button type="button" class="hud-btn" onclick="closeDossier()">
+          <span class="vi-text">Đóng (Esc) ✕</span>
+          <span class="en-text">Close (Esc) ✕</span>
+        </button>
+      </div>
+
+      <div class="dossier-body">
+        <div class="inspector-box">
+          <div id="image-stage" class="image-stage" title="Kéo để di chuyển ảnh • Cuộn chuột để phóng to/thu nhỏ">
+            <img id="dossier-img" alt="Archival exhibit visual" />
+            <div id="img-source-badge" class="img-badge">Archival Record</div>
+          </div>
+
+          <div class="sliders-grid">
+            <div class="slider-item">
+              <label>
+                <span><span class="vi-text">Phóng to / Thu nhỏ (Zoom)</span><span class="en-text">Zoom</span></span>
+                <span id="val-zoom">100%</span>
+              </label>
+              <input id="ctrl-zoom" type="range" min="60" max="300" value="100" oninput="updateImageTransform()" />
+            </div>
+            <div class="slider-item">
+              <label>
+                <span><span class="vi-text">Độ sáng (Brightness)</span><span class="en-text">Brightness</span></span>
+                <span id="val-bright">100%</span>
+              </label>
+              <input id="ctrl-bright" type="range" min="40" max="180" value="100" oninput="updateImageTransform()" />
+            </div>
+            <div class="slider-item">
+              <label>
+                <span><span class="vi-text">Độ tương phản (Contrast)</span><span class="en-text">Contrast</span></span>
+                <span id="val-contrast">100%</span>
+              </label>
+              <input id="ctrl-contrast" type="range" min="40" max="200" value="100" oninput="updateImageTransform()" />
+            </div>
+            <div class="slider-item">
+              <label>
+                <span><span class="vi-text">Độ bão hòa (Saturation)</span><span class="en-text">Saturation</span></span>
+                <span id="val-sat">100%</span>
+              </label>
+              <input id="ctrl-sat" type="range" min="0" max="200" value="100" oninput="updateImageTransform()" />
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <button type="button" class="tool-chip active" data-filter="none" onclick="setStudyFilter('none')">
+              <span class="vi-text">Nguyên bản</span>
+              <span class="en-text">Original</span>
+            </button>
+            <button type="button" class="tool-chip" data-filter="bw" onclick="setStudyFilter('bw')">
+              <span class="vi-text">Đen trắng tư liệu</span>
+              <span class="en-text">Archival B&amp;W</span>
+            </button>
+            <button type="button" class="tool-chip" data-filter="sepia" onclick="setStudyFilter('sepia')">
+              <span class="vi-text">Sepia cổ điển</span>
+              <span class="en-text">Sepia Tone</span>
+            </button>
+            <button type="button" class="tool-chip" onclick="resetImageEditor()">
+              <span class="vi-text">Khôi phục gốc (Reset)</span>
+              <span class="en-text">Reset</span>
+            </button>
+            <label class="tool-chip" style="cursor:pointer;">
+              <span class="vi-text">Nạp ảnh thật từ máy...</span>
+              <span class="en-text">Load Local Photo...</span>
+              <input type="file" accept="image/*" style="display:none;" onchange="handleLocalImageUpload(event)" />
+            </label>
+          </div>
+
+          <div class="study-note">
+            <span class="vi-text">Lưu ý học tập: Các thao tác phóng to, chỉnh sáng/tương phản và bộ lọc chỉ áp dụng trên khung quan sát phục vụ học tập, không làm thay đổi tư liệu gốc.</span>
+            <span class="en-text">Study note: Zoom, brightness/contrast adjustments, and filters apply only to the viewer for study purposes and never alter original archival records.</span>
+          </div>
+        </div>
+
+        <div class="info-col">
+          <div class="meta-pills">
+            <div class="meta-pill">
+              <span id="dossier-date-vi" class="vi-text"></span>
+              <span id="dossier-date-en" class="en-text"></span>
+            </div>
+            <div class="meta-pill">
+              <span id="dossier-code-vi" class="vi-text"></span>
+              <span id="dossier-code-en" class="en-text"></span>
+            </div>
+            <div class="meta-pill">
+              <span id="dossier-source-vi" class="vi-text"></span>
+              <span id="dossier-source-en" class="en-text"></span>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <h4>
+              <span class="vi-text">Bối cảnh lịch sử</span>
+              <span class="en-text">Historical Context</span>
+            </h4>
+            <p>
+              <span id="dossier-context-vi" class="vi-text"></span>
+              <span id="dossier-context-en" class="en-text"></span>
+            </p>
+          </div>
+
+          <div class="section-block">
+            <h4>
+              <span class="vi-text">Mô tả hiện vật / Tư liệu</span>
+              <span class="en-text">Exhibit &amp; Archival Description</span>
+            </h4>
+            <p>
+              <span id="dossier-desc-vi" class="vi-text"></span>
+              <span id="dossier-desc-en" class="en-text"></span>
+            </p>
+          </div>
+
+          <div class="section-block">
+            <h4>
+              <span class="vi-text">Diễn biến &amp; Đặc điểm nổi bật</span>
+              <span class="en-text">Key Events &amp; Highlights</span>
+            </h4>
+            <p>
+              <span id="dossier-event-vi" class="vi-text"></span>
+              <span id="dossier-event-en" class="en-text"></span>
+            </p>
+          </div>
+
+          <div class="section-block">
+            <h4>
+              <span class="vi-text">Ý nghĩa lịch sử</span>
+              <span class="en-text">Historical Significance</span>
+            </h4>
+            <p>
+              <span id="dossier-sig-vi" class="vi-text"></span>
+              <span id="dossier-sig-en" class="en-text"></span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="dossier-footer">
+        <button type="button" class="hud-btn" onclick="navigateArtifact(-1)">
+          <span class="vi-text">← Hiện vật trước</span>
+          <span class="en-text">← Previous Exhibit</span>
+        </button>
+        <div style="font-size:12.5px;color:#cbd5e1;">
+          <span id="dossier-counter-vi"></span>
+        </div>
+        <button type="button" class="hud-btn" onclick="navigateArtifact(1)">
+          <span class="vi-text">Hiện vật tiếp theo →</span>
+          <span class="en-text">Next Exhibit →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function startMuseumTour() {
+      const overlay = document.getElementById("welcome-overlay");
+      if (overlay) {
+        overlay.style.display = "none";
+      }
+    }
+    window.startMuseumTour = startMuseumTour;
+
+    const MUSEUM_ERAS = [
+      {
+        id: "era-1945",
+        style: "wood_traditional",
+        roomIndex: 0,
+        centerZ: 0,
+        roomTitleVi: "Gian 1: Cách mạng tháng Tám năm 1945",
+        roomTitleEn: "Hall 1: The August Revolution of 1945",
+        periodVi: "Giai đoạn 1930 – 1945 • Tổng khởi nghĩa tháng Tám 1945",
+        periodEn: "Period 1930 – 1945 • The August General Uprising of 1945",
+        styleLabelVi: "Kiến trúc gỗ truyền thống & ánh sáng vàng ấm",
+        styleLabelEn: "Traditional Timber Architecture & Warm Amber Lighting",
+        artifacts: [
+          {
+            id: "art-1945-1",
+            code: "BTLS-1945-01",
+            slot: "left",
+            localZ: 3.5,
+            displayType: "pedestal_scroll",
+            dateVi: "13/8 – 15/8/1945",
+            dateEn: "August 13 – 15, 1945",
+            titleVi: "Quân lệnh số 1 của Ủy ban Khởi nghĩa toàn quốc",
+            titleEn: "Military Order No. 1 of the National Uprising Committee",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Lịch sử Quốc gia Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Vietnam National Museum of History",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Flag_of_Vietnam.svg/640px-Flag_of_Vietnam.svg.png",
+            fallbackType: "document",
+            fallbackHeader: "QUÂN LỆNH SỐ 1 (13/8/1945)",
+            fallbackLines: [
+              "ỦY BAN KHỞI NGHĨA TOÀN QUỐC",
+              "“Giờ tổng khởi nghĩa đã đánh!",
+              "Cơ hội có một cho quân dân Việt Nam",
+              "vùng dậy giành lấy quyền độc lập của nước nhà!”",
+              "Ban hành đêm 13/8/1945 tại Tân Trào (Tuyên Quang)."
+            ],
+            contextVi: "Đầu tháng 8/1945, quân Đồng minh tiến công mạnh mẽ quân phiệt Nhật Bản ở châu Á - Thái Bình Dương. Ngày 15/8/1945, Nhật hoàng tuyên bố đầu hàng Đồng minh không điều kiện. Quân Nhật ở Đông Dương rệu rã, chính phủ Trần Trọng Kim hoang mang cực độ, thời cơ lịch sử \"ngàn năm có một\" đã tới.",
+            contextEn: "In early August 1945, Allied forces pressed hard against Imperial Japan in the Asia-Pacific. On August 15, 1945, Japan announced unconditional surrender. Japanese troops in Indochina were demoralized and the Trần Trọng Kim cabinet was paralyzed, creating a once-in-a-millennium revolutionary opportunity.",
+            descVi: "Văn bản Quân lệnh số 1 được Ủy ban Khởi nghĩa toàn quốc ban bố lúc 23 giờ đêm 13/8/1945 tại đình Tân Trào (Tuyên Quang), chính thức phát lệnh Tổng khởi nghĩa trên phạm vi cả nước. Hiện vật trưng bày bản sao tư liệu lưu trữ kèm quốc kỳ nền đỏ sao vàng.",
+            descEn: "Military Order No. 1, issued by the National Uprising Committee at 11:00 PM on August 13, 1945 at Tân Trào Communal House (Tuyên Quang), officially launched the nationwide General Uprising. Displayed with archival facsimile text and the red flag with a golden star.",
+            eventVi: "Từ ngày 14 đến 18/8/1945, khởi nghĩa giành thắng lợi sớm nhất ở bốn tỉnh Bắc Giang, Hải Dương, Hà Tĩnh, Quảng Nam. Tiếp đó, Tổng khởi nghĩa thắng lợi ở Hà Nội (19/8), Huế (23/8) và Sài Gòn (25/8). Chỉ trong vòng 15 ngày, chính quyền cả nước đã về tay nhân dân.",
+            eventEn: "From August 14 to 18, 1945, uprisings triumphed earliest in Bắc Giang, Hải Dương, Hà Tĩnh, and Quảng Nam. Victories followed rapidly in Hanoi (August 19), Huế (August 23), and Saigon (August 25). Within 15 days, state power nationwide was seized by the people.",
+            sigVi: "Mở đầu cao trào Tổng khởi nghĩa tháng Tám năm 1945, thể hiện sự lãnh đạo kịp thời, kiên quyết và sáng suốt của Đảng Cộng sản Đông Dương và Tổng bộ Việt Minh trước bước ngoặt lịch sử của dân tộc.",
+            sigEn: "Initiated the August 1945 General Uprising, demonstrating the timely, resolute, and astute leadership of the Indochinese Communist Party and the Việt Minh Front at a decisive turning point."
+          },
+          {
+            id: "art-1945-2",
+            code: "BTLS-1945-02",
+            slot: "right",
+            localZ: 3.5,
+            displayType: "pedestal_artifact",
+            dateVi: "19/8/1945",
+            dateEn: "August 19, 1945",
+            titleVi: "Khởi nghĩa giành chính quyền tại Hà Nội (19/8/1945)",
+            titleEn: "The August 19, 1945 Uprising in Hanoi",
+            sourceVi: "SGK Lịch sử 12; Kho lưu trữ Quốc gia",
+            sourceEn: "Grade 12 History Textbook; National Archives of Vietnam",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/August_Revolution_in_Hanoi_1945.jpg/640px-August_Revolution_in_Hanoi_1945.jpg",
+            fallbackType: "photo_card",
+            fallbackHeader: "KHỞI NGHĨA HÀ NỘI (19/8/1945)",
+            fallbackLines: [
+              "Quảng trường Nhà hát Lớn Hà Nội",
+              "Sáng 19/8/1945: Hàng chục vạn quần chúng",
+              "mít tinh biến thành biểu tình vũ trang,",
+              "chiếm Phủ Khâm sai, Trại Bảo an binh.",
+              "Tối 19/8/1945: Khởi nghĩa Hà Nội toàn thắng."
+            ],
+            contextVi: "Sau khi nhận được tin Nhật đầu hàng Đồng minh, Thành ủy Hà Nội họp khẩn cấp và quyết định tổ chức cuộc mít tinh lớn tại Quảng trường Nhà hát Lớn vào sáng 19/8/1945 để chuyển thành cuộc khởi nghĩa vũ trang giành chính quyền.",
+            contextEn: "Upon learning of Japan's surrender, the Hanoi Party Committee convened urgently and decided to transform a mass rally at the Grand Theatre Square on the morning of August 19, 1945 into an armed uprising to seize power.",
+            descVi: "Tư liệu ảnh và bục trưng bày tái hiện khí thế cuộc mít tinh ngày 19/8/1945 trước Nhà hát Lớn Hà Nội với rừng cờ đỏ sao vàng và biểu ngữ \"Ủng hộ Việt Minh\", \"Việt Nam hoàn toàn độc lập\".",
+            descEn: "Archival photograph and display pedestal depicting the August 19, 1945 mass rally in front of the Hanoi Grand Theatre filled with red flags with golden stars and banners reading 'Support Việt Minh' and 'Complete Independence for Vietnam'.",
+            eventVi: "Dưới sự lãnh đạo của Thành ủy và sự bảo vệ của các đội Tự vệ chiến đấu, quần chúng cách mạng chia thành các mũi tiến công chiếm Phủ Khâm sai Bắc Bộ, Tòa Thị chính, Sở Cảnh sát Trung ương và Trại Bảo an binh. Quân Nhật án binh bất động.",
+            eventEn: "Led by the Municipal Party Committee and protected by Self-Defense combat units, revolutionary masses advanced in columns to occupy the Tonkin Imperial Commissioner's Palace, City Hall, Central Police Headquarters, and the Security Guards Barracks while Japanese forces did not intervene.",
+            sigVi: "Thắng lợi ở Hà Nội có ý nghĩa quyết định, cổ vũ mạnh mẽ và tạo điều kiện thuận lợi cho nhân dân các địa phương trên cả nước nhanh chóng vùng lên giành chính quyền.",
+            sigEn: "The victory in Hanoi played a decisive role, powerfully inspiring and enabling localities across the country to rise up swiftly and seize power."
+          },
+          {
+            id: "art-1945-3",
+            code: "BTLS-1945-03",
+            slot: "center_end",
+            localZ: -3.5,
+            displayType: "monument_frame",
+            dateVi: "02/9/1945",
+            dateEn: "September 2, 1945",
+            titleVi: "Bản Tuyên ngôn Độc lập & Nước Việt Nam Dân chủ Cộng hòa ra đời",
+            titleEn: "Declaration of Independence & Birth of the Democratic Republic of Vietnam",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Hồ Chí Minh",
+            sourceEn: "Grade 12 History Textbook; Ho Chi Minh Museum",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Ho_Chi_Minh_1946.jpg/480px-Ho_Chi_Minh_1946.jpg",
+            fallbackType: "document",
+            fallbackHeader: "TUYÊN NGÔN ĐỘC LẬP (02/9/1945)",
+            fallbackLines: [
+              "QUẢNG TRƯỜNG BA ĐÌNH – HÀ NỘI",
+              "Chủ tịch Hồ Chí Minh thay mặt Chính phủ",
+              "lâm thời đọc bản Tuyên ngôn Độc lập:",
+              "“Nước Việt Nam có quyền hưởng tự do và độc lập,",
+              "và sự thật đã thành một nước tự do độc lập.”"
+            ],
+            contextVi: "Ngày 25/8/1945, Chủ tịch Hồ Chí Minh cùng Trung ương Đảng từ Tân Trào về tới Hà Nội. Tại ngôi nhà số 48 phố Hàng Ngang, Người đã soạn thảo bản Tuyên ngôn Độc lập lịch sử. Ngày 30/8/1945, vua Bảo Đại thoái vị tại Huế, chấm dứt chế độ quân chủ chuyên chế Việt Nam.",
+            contextEn: "On August 25, 1945, President Ho Chi Minh and the Party Central Committee arrived in Hanoi from Tân Trào. At 48 Hàng Ngang Street, he drafted the historic Declaration of Independence. On August 30, 1945, Emperor Bảo Đại abdicated in Huế, ending Vietnam's feudal monarchy.",
+            descVi: "Trưng bày trang trọng văn bản Tuyên ngôn Độc lập ngày 2/9/1945 cùng chân dung Chủ tịch Hồ Chí Minh. Bục trưng bày trung tâm mô phỏng lễ đài tại Quảng trường Ba Đình lịch sử.",
+            descEn: "Solemn display of the September 2, 1945 Declaration of Independence alongside a portrait of President Ho Chi Minh, with a central pedestal evoking the historic Ba Đình Square podium.",
+            eventVi: "Chiều 2/9/1945, tại Quảng trường Ba Đình (Hà Nội), trước hàng chục vạn đồng bào, Chủ tịch Hồ Chí Minh thay mặt Chính phủ lâm thời trang trọng đọc bản Tuyên ngôn Độc lập, tuyên bố trước quốc dân đồng bào và toàn thế giới sự ra đời của nước Việt Nam Dân chủ Cộng hòa.",
+            eventEn: "On the afternoon of September 2, 1945, at Ba Đình Square (Hanoi), before hundreds of thousands of citizens, President Ho Chi Minh read the Declaration of Independence on behalf of the Provisional Government, proclaiming the birth of the Democratic Republic of Vietnam.",
+            sigVi: "Mở ra kỷ nguyên mới trong lịch sử dân tộc Việt Nam: kỷ nguyên độc lập, tự do; nhân dân lao động từ thân phận nô lệ trở thành người làm chủ đất nước, làm chủ vận mệnh của mình.",
+            sigEn: "Opened a new era in Vietnamese history: the era of independence and freedom, transforming the working people from colonial subjects into masters of their own nation and destiny."
+          }
+        ]
+      },
+      {
+        id: "era-1954",
+        style: "classic_hall",
+        roomIndex: 1,
+        centerZ: -18,
+        roomTitleVi: "Gian 2: Kháng chiến chống thực dân Pháp (1945 – 1954)",
+        roomTitleEn: "Hall 2: Resistance War Against French Colonialism (1945 – 1954)",
+        periodVi: "Giai đoạn 1945 – 1954 • Toàn quốc kháng chiến & Chiến thắng Điện Biên Phủ",
+        periodEn: "Period 1945 – 1954 • Nationwide Resistance & Điện Biên Phủ Victory",
+        styleLabelVi: "Sảnh trưng bày cổ điển trang trọng & trần ô sáng",
+        styleLabelEn: "Classical Grand Exhibition Hall & Coffered Skylight Ceiling",
+        artifacts: [
+          {
+            id: "art-1954-1",
+            code: "BTLS-1946-04",
+            slot: "left",
+            localZ: 3.5,
+            displayType: "pedestal_scroll",
+            dateVi: "19/12/1946",
+            dateEn: "December 19, 1946",
+            titleVi: "Lời kêu gọi Toàn quốc kháng chiến của Chủ tịch Hồ Chí Minh",
+            titleEn: "President Ho Chi Minh's Call for Nationwide Resistance",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Lịch sử Quốc gia Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Vietnam National Museum of History",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Ho_Chi_Minh_1946.jpg/480px-Ho_Chi_Minh_1946.jpg",
+            fallbackType: "document",
+            fallbackHeader: "LỜI KÊU GỌI TOÀN QUỐC KHÁNG CHIẾN",
+            fallbackLines: [
+              "NGÀY 19 THÁNG 12 NĂM 1946",
+              "“Chúng ta muốn hòa bình, chúng ta phải nhân nhượng.",
+              "Nhưng chúng ta càng nhân nhượng, thực dân Pháp",
+              "càng lấn tới, vì chúng quyết tâm cướp nước ta lần nữa!",
+              "Không! Chúng ta thà hy sinh tất cả, chứ nhất định",
+              "không chịu mất nước, nhất định không chịu làm nô lệ.”"
+            ],
+            contextVi: "Sau Hiệp định Sơ bộ (6/3/1946) và Tạm ước (14/9/1946), thực dân Pháp bội ước, liên tiếp gây xung đột vũ trang ở Hải Phòng, Lạng Sơn và gửi tối hậu thư đòi tước vũ khí tự vệ Hà Nội ngày 18/12/1946.",
+            contextEn: "Following the Preliminary Agreement (March 6, 1946) and Modus Vivendi (September 14, 1946), French colonial forces broke their pledges, provoking armed clashes in Hải Phòng and Lạng Sơn and issuing an ultimatum on December 18, 1946 demanding the disarmament of Hanoi's self-defense forces.",
+            descVi: "Bản thảo bút tích Lời kêu gọi Toàn quốc kháng chiến do Chủ tịch Hồ Chí Minh viết tại làng Vạn Phúc (Hà Đông) ngày 19/12/1946, được trưng bày trang trọng trong khung kính cổ điển.",
+            descEn: "Manuscript facsimile of the Call for Nationwide Resistance written by President Ho Chi Minh in Vạn Phúc village (Hà Đông) on December 19, 1946, presented in a classical display frame.",
+            eventVi: "20 giờ ngày 19/12/1946, công nhân nhà máy điện Yên Phụ phá máy tắt đèn làm hiệu lệnh, quân dân Hà Nội nổ súng mở đầu cuộc kháng chiến toàn quốc, giam chân địch gần 2 tháng trong thành phố để bảo vệ cơ quan đầu não rút lên chiến khu Việt Bắc an toàn.",
+            eventEn: "At 8:00 PM on December 19, 1946, workers at the Yên Phụ power plant cut the city's electricity as the signal. Hanoi's forces opened fire, pinning down French troops in the city for nearly two months so central leadership could relocate safely to the Việt Bắc base.",
+            sigVi: "Là cương lĩnh kháng chiến ngắn gọn, súc tích, khơi dậy tinh thần yêu nước bất khuất và xác định đường lối kháng chiến toàn dân, toàn diện, trường kỳ, tự lực cánh sinh.",
+            sigEn: "Served as a concise resistance manifesto that galvanized national patriotism and established the strategy of an all-people, all-round, protracted, and self-reliant war."
+          },
+          {
+            id: "art-1954-2",
+            code: "BTLS-1950-05",
+            slot: "right",
+            localZ: 3.5,
+            displayType: "pedestal_artifact",
+            dateVi: "16/9 – 17/10/1950",
+            dateEn: "September 16 – October 17, 1950",
+            titleVi: "Chiến dịch Biên giới Thu – Đông năm 1950 (Đông Khê – Thất Khê)",
+            titleEn: "The Autumn–Winter 1950 Border Campaign (Đông Khê – Thất Khê)",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Lịch sử Quân sự Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Vietnam Military History Museum",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Ho_Chi_Minh_at_Border_Campaign_1950.jpg/640px-Ho_Chi_Minh_at_Border_Campaign_1950.jpg",
+            fallbackType: "photo_card",
+            fallbackHeader: "CHIẾN DỊCH BIÊN GIỚI THU - ĐÔNG 1950",
+            fallbackLines: [
+              "Mở đầu bằng trận tiến công cứ điểm Đông Khê (16/9/1950)",
+              "Khai thông tuyến biên giới Việt – Trung dài 750 km.",
+              "Chọc thủng Hành lang Đông – Tây của Pháp,",
+              "làm phá sản kế hoạch Rơve (Revers).",
+              "Quân ta giành quyền chủ động chiến lược trên chiến trường Bắc Bộ."
+            ],
+            contextVi: "Từ năm 1950, cách mạng Trung Quốc thành công, Liên Xô và các nước xã hội chủ nghĩa đặt quan hệ ngoại giao với Việt Nam. Thực dân Pháp đề ra kế hoạch Rơve nhằm khóa chặt biên giới Việt – Trung và cô lập căn cứ địa Việt Bắc.",
+            contextEn: "By 1950, following the victory of the Chinese Revolution, the USSR and socialist states established diplomatic ties with Vietnam. France launched the Revers Plan to seal the Vietnam–China border and isolate the Việt Bắc resistance base.",
+            descVi: "Tư liệu ảnh Chủ tịch Hồ Chí Minh trực tiếp ra mặt trận quan sát trận đánh Đông Khê (9/1950) cùng sơ đồ diễn biến Chiến dịch Biên giới trên tuyến Cao Bằng – Lạng Sơn.",
+            descEn: "Archival photograph of President Ho Chi Minh at the front observing the Battle of Đông Khê (September 1950), paired with the campaign map along the Cao Bằng – Lạng Sơn corridor.",
+            eventVi: "Sáng 16/9/1950, quân ta nổ súng tiến công cụm cứ điểm Đông Khê, đến sáng 18/9 tiêu diệt hoàn toàn cứ điểm này. Thất Khê bị uy hiếp, Cao Bằng bị cô lập. Quân Pháp buộc phải rút khỏi Cao Bằng theo đường số 4 và bị quân ta phục kích đánh tan hai binh đoàn Lơpagiơ (Lepage) và Sáctông (Charton).",
+            eventEn: "On the morning of September 16, 1950, Vietnamese forces attacked Đông Khê, capturing it by September 18. With Thất Khê threatened and Cao Bằng isolated, French forces retreated down Route 4, where both the Lepage and Charton columns were ambushed and destroyed.",
+            sigVi: "Là chiến dịch tiến công quy mô lớn đầu tiên của quân đội ta, giải phóng tuyến biên giới dài 750 km, mở thông đường liên lạc quốc tế và đưa cuộc kháng chiến chuyển sang giai đoạn phản công – tiến công.",
+            sigEn: "Marked the first large-scale offensive campaign by the Vietnamese army, liberating a 750 km border corridor, opening international supply routes, and shifting the war into an offensive phase."
+          },
+          {
+            id: "art-1954-3",
+            code: "BTLS-1954-06",
+            slot: "center_end",
+            localZ: -3.5,
+            displayType: "monument_frame",
+            dateVi: "13/3 – 07/5/1954",
+            dateEn: "March 13 – May 7, 1954",
+            titleVi: "Chiến thắng lịch sử Điện Biên Phủ (07/5/1954)",
+            titleEn: "The Historic Victory of Điện Biên Phủ (May 7, 1954)",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Chiến thắng Lịch sử Điện Biên Phủ",
+            sourceEn: "Grade 12 History Textbook; Điện Biên Phủ Historical Victory Museum",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/Victory_in_Battle_of_Dien_Bien_Phu.jpg/640px-Victory_in_Battle_of_Dien_Bien_Phu.jpg",
+            fallbackType: "photo_card",
+            fallbackHeader: "CHIẾN THẮNG ĐIỆN BIÊN PHỦ (07/5/1954)",
+            fallbackLines: [
+              "56 ngày đêm khoét núi, ngủ hầm, mưa dầm, cơm vắt",
+              "Đợt 1 (13–17/3/1954): Hạ phân khu Bắc (Him Lam, Độc Lập)",
+              "Đợt 2 (30/3–26/4/1954): Siết chặt vòng vây phân khu Trung tâm",
+              "Đợt 3 (01–07/5/1954): Tổng công kích, bắt sống tướng Đờ Caxtơri",
+              "17h30 ngày 07/5/1954: Cờ 'Quyết chiến Quyết thắng' tung bay trên nóc hầm."
+            ],
+            contextVi: "Thực dân Pháp với sự viện trợ của Mỹ triển khai Kế hoạch Nava, xây dựng Điện Biên Phủ thành tập đoàn cứ điểm mạnh nhất Đông Dương với 49 cứ điểm chia thành 3 phân khu, coi đây là \"pháo đài bất khả xâm phạm\".",
+            contextEn: "Backed by US aid, France implemented the Navarre Plan, turning Điện Biên Phủ into the strongest entrenched camp in Indochina with 49 strongpoints across 3 sectors, touted as an 'impregnable fortress'.",
+            descVi: "Ảnh tư liệu lịch sử lá cờ \"Quyết chiến Quyết thắng\" của Quân đội nhân dân Việt Nam tung bay trên nóc hầm chỉ huy của tướng Đờ Caxtơri (De Castries) chiều ngày 7/5/1954.",
+            descEn: "Historic photograph of the Vietnam People's Army 'Determined to Fight, Determined to Win' banner flying atop General De Castries' command bunker on the afternoon of May 7, 1954.",
+            eventVi: "Chiến dịch diễn ra qua 3 đợt từ ngày 13/3 đến ngày 7/5/1954. Đúng 17 giờ 30 phút ngày 7/5/1954, toàn bộ Bộ Tham mưu tập đoàn cứ điểm Điện Biên Phủ cùng tướng Đờ Caxtơri bị bắt sống. Toàn bộ tập đoàn cứ điểm bị tiêu diệt.",
+            eventEn: "Unfolding in three phases from March 13 to May 7, 1954, the campaign culminated at 5:30 PM on May 7 when General De Castries and his entire command staff were captured alive and the entrenched camp fell completely.",
+            sigVi: "Đập tan hoàn toàn Kế hoạch Nava, giáng đòn quyết định vào ý chí xâm lược của thực dân Pháp, xoay chuyển cục diện chiến tranh và tạo cơ sở quyết định cho việc ký kết Hiệp định Giơnevơ (21/7/1954).",
+            sigEn: "Completely shattered the Navarre Plan, dealt a decisive blow to French colonial ambitions, turned the tide of the war, and paved the way for the signing of the Geneva Accords on July 21, 1954."
+          }
+        ]
+      },
+      {
+        id: "era-1975",
+        style: "modern_spotlight",
+        roomIndex: 2,
+        centerZ: -36,
+        roomTitleVi: "Gian 3: Kháng chiến chống Mỹ, cứu nước (1954 – 1975)",
+        roomTitleEn: "Hall 3: Resistance War Against the US for National Salvation (1954 – 1975)",
+        periodVi: "Giai đoạn 1954 – 1975 • Từ Đồng khởi đến Đại thắng mùa Xuân 1975",
+        periodEn: "Period 1954 – 1975 • From Đồng Khởi to the Great Spring Victory of 1975",
+        styleLabelVi: "Không gian tủ kính hiện đại & hệ thống đèn rọi điểm",
+        styleLabelEn: "Modern Glass Vitrine Gallery & Focused Spotlighting",
+        artifacts: [
+          {
+            id: "art-1975-1",
+            code: "BTLS-1960-07",
+            slot: "left",
+            localZ: 3.5,
+            displayType: "glass_vitrine",
+            dateVi: "17/01/1960",
+            dateEn: "January 17, 1960",
+            titleVi: "Phong trào \"Đồng khởi\" (1959 – 1960) & Mặt trận Dân tộc giải phóng miền Nam",
+            titleEn: "The 'Đồng Khởi' Uprising (1959 – 1960) & National Liberation Front",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Lịch sử Quốc gia Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Vietnam National Museum of History",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Flag_of_the_National_Liberation_Front_of_South_Vietnam.svg/640px-Flag_of_the_National_Liberation_Front_of_South_Vietnam.svg.png",
+            fallbackType: "document",
+            fallbackHeader: "PHONG TRÀO ĐỒNG KHỞI (1959 – 1960)",
+            fallbackLines: [
+              "Nghị quyết Hội nghị Trung ương 15 (1/1959)",
+              "Tiêu biểu: Đồng khởi ở Bến Tre (17/01/1960)",
+              "“Đội quân tóc dài” nổi dậy phá thế kìm kẹp.",
+              "Ngày 20/12/1960: Mặt trận Dân tộc giải phóng",
+              "miền Nam Việt Nam chính thức ra đời."
+            ],
+            contextVi: "Sau Hiệp định Giơnevơ, Mỹ dựng lên chính quyền Ngô Đình Diệm ở miền Nam, thực hiện chính sách \"tố cộng, diệt cộng\", ban hành Luật 10/59 đặt những người cộng sản ra ngoài vòng pháp luật, gây tổn thất nặng nề cho cách mạng miền Nam.",
+            contextEn: "After the Geneva Accords, the US backed the Ngô Đình Diệm regime in South Vietnam, which waged 'denounce communists' campaigns and enacted Law 10/59, inflicting severe losses on southern revolutionary forces.",
+            descVi: "Tủ kính trưng bày lá cờ nửa đỏ nửa xanh sao vàng của Mặt trận Dân tộc giải phóng miền Nam Việt Nam (thành lập ngày 20/12/1960) cùng tư liệu về \"Đội quân tóc dài\" Bến Tre.",
+            descEn: "Glass vitrine displaying the red-and-blue flag with a golden star of the National Liberation Front of South Vietnam (founded December 20, 1960) alongside records of Bến Tre's 'Long-Haired Army'.",
+            eventVi: "Thực hiện Nghị quyết Hội nghị lần thứ 15 Ban Chấp hành Trung ương Đảng (1/1959), phong trào nổi dậy bùng nổ mạnh mẽ ở Bến Tre từ ngày 17/01/1960 dưới sự lãnh đạo của đồng chí Nguyễn Thị Định, sau đó lan rộng khắp Nam Bộ, Tây Nguyên và Trung Trung Bộ.",
+            eventEn: "Guided by the 15th Plenum Resolution of the Party Central Committee (January 1959), mass uprisings erupted in Bến Tre on January 17, 1960 led by Nguyễn Thị Định, rapidly spreading across Cochinchina, the Central Highlands, and Central Vietnam.",
+            sigVi: "Giáng đòn nặng nề vào chính sách thực dân mới của Mỹ, làm lung lay tận gốc chính quyền Ngô Đình Diệm, đưa cách mạng miền Nam từ thế giữ gìn lực lượng sang thế tiến công.",
+            sigEn: "Dealt a severe blow to US neo-colonialism, shook the Ngô Đình Diệm regime to its core, and shifted the southern revolution from preserving forces to launching offensives."
+          },
+          {
+            id: "art-1975-2",
+            code: "BTLS-1972-08",
+            slot: "right",
+            localZ: 3.5,
+            displayType: "glass_vitrine",
+            dateVi: "18/12 – 29/12/1972",
+            dateEn: "December 18 – 29, 1972",
+            titleVi: "Chiến thắng \"Điện Biên Phủ trên không\" (12/1972) & Hiệp định Pari (1973)",
+            titleEn: "'Điện Biên Phủ in the Air' Victory (Dec 1972) & Paris Peace Accords (1973)",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Phòng không – Không quân",
+            sourceEn: "Grade 12 History Textbook; Air Defense – Air Force Museum",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Paris_Peace_Accords_signing_1973.jpg/640px-Paris_Peace_Accords_signing_1973.jpg",
+            fallbackType: "photo_card",
+            fallbackHeader: "12 NGÀY ĐÊM & HIỆP ĐỊNH PARI 1973",
+            fallbackLines: [
+              "18/12 – 29/12/1972: Đánh bại cuộc tập kích đường không",
+              "chiến lược bằng B-52 của Mỹ vào Hà Nội, Hải Phòng.",
+              "Bắn rơi 81 máy bay Mỹ (trong đó có 34 chiếc B-52).",
+              "Ngày 27/01/1973: Ký kết Hiệp định Pari về chấm dứt",
+              "chiến tranh, lập lại hòa bình ở Việt Nam."
+            ],
+            contextVi: "Nhằm giành thế mạnh trên bàn đàm phán Pari và cứu vãn chiến lược \"Việt Nam hóa chiến tranh\", từ ngày 18 đến 29/12/1972, Mỹ mở cuộc tập kích đường không chiến lược bằng máy bay B-52 vào Hà Nội, Hải Phòng và một số thành phố ở miền Bắc.",
+            contextEn: "Seeking leverage at the Paris negotiations and trying to salvage 'Vietnamization', the US launched a 12-day strategic B-52 bombing campaign against Hanoi, Hải Phòng, and northern cities from December 18 to 29, 1972.",
+            descVi: "Tủ kính trưng bày mô hình mảnh xác máy bay B-52 bị bắn rơi tại Hà Nội cùng tư liệu lễ ký kết Hiệp định Pari ngày 27/01/1973 tại Trung tâm Hội nghị Quốc tế Kléber (Pari).",
+            descEn: "Glass vitrine showcasing a model fragment of a downed B-52 bomber over Hanoi alongside documentation of the January 27, 1973 Paris Peace Accords signing ceremony at the Kléber International Conference Center.",
+            eventVi: "Quân và dân miền Bắc đã đánh bại hoàn toàn cuộc tập kích chiến lược, bắn rơi 81 máy bay Mỹ (gồm 34 máy bay B-52). Buộc Mỹ phải tuyên bố ngừng ném bom miền Bắc và ký Hiệp định Pari ngày 27/01/1973, cam kết tôn trọng độc lập, chủ quyền, thống nhất và toàn vẹn lãnh thổ của Việt Nam.",
+            eventEn: "Northern armed forces and civilians defeated the strategic air raid, shooting down 81 US aircraft (including 34 B-52 bombers), forcing the US to halt bombing and sign the Paris Accords on January 27, 1973 respecting Vietnam's independence, sovereignty, unity, and territorial integrity.",
+            sigVi: "Đánh dấu bước ngoặt mới của cuộc kháng chiến chống Mỹ, hoàn thành nhiệm vụ \"đánh cho Mỹ cút\", tạo so sánh lực lượng thuận lợi để tiến lên \"đánh cho ngụy nhào\".",
+            sigEn: "Marked a pivotal turning point in the resistance war, fulfilling the strategic goal of forcing the withdrawal of US troops and creating decisive momentum for total southern liberation."
+          },
+          {
+            id: "art-1975-3",
+            code: "BTLS-1975-09",
+            slot: "center_end",
+            localZ: -3.5,
+            displayType: "glass_vitrine_large",
+            artifactShape: "tank_390",
+            dateVi: "30/4/1975",
+            dateEn: "April 30, 1975",
+            titleVi: "Chiến dịch Hồ Chí Minh lịch sử & Đại thắng mùa Xuân 1975",
+            titleEn: "The Historic Ho Chi Minh Campaign & Great Spring Victory of 1975",
+            sourceVi: "SGK Lịch sử 12; Bảo tàng Lịch sử Quân sự Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Vietnam Military History Museum",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Tank_390_entering_Independence_Palace_1975.jpg/640px-Tank_390_entering_Independence_Palace_1975.jpg",
+            fallbackType: "photo_card",
+            fallbackHeader: "CHIẾN DỊCH HỒ CHÍ MINH (30/4/1975)",
+            fallbackLines: [
+              "Tổng tiến công và nổi dậy Xuân 1975:",
+              "Chiến dịch Tây Nguyên (4/3 – 24/3/1975)",
+              "Chiến dịch Huế – Đà Nẵng (21/3 – 29/3/1975)",
+              "Chiến dịch Hồ Chí Minh (26/4 – 30/4/1975)",
+              "11h30 ngày 30/4/1975: Cờ giải phóng tung bay trên Dinh Độc Lập."
+            ],
+            contextVi: "Sau thắng lợi giòn giã của Chiến dịch Tây Nguyên và Chiến dịch Huế – Đà Nẵng tháng 3/1975, Bộ Chính trị nhận định thời cơ chiến lược giải phóng hoàn toàn miền Nam đã đến, quyết định mở Chiến dịch Hồ Chí Minh giải phóng Sài Gòn – Gia Định.",
+            contextEn: "Following decisive victories in the Central Highlands and Huế–Đà Nẵng campaigns in March 1975, the Politburo determined that the strategic moment for complete liberation had arrived and launched the Ho Chi Minh Campaign to liberate Saigon–Gia Định.",
+            descVi: "Tủ kính trung tâm trưng bày mô hình xe tăng Quân giải phóng tiến vào Dinh Độc Lập trưa ngày 30/4/1975 cùng ảnh tư liệu lịch sử khoảnh khắc xe tăng 390 húc đổ cổng chính Dinh Độc Lập.",
+            descEn: "Central vitrine displaying a scale model of the Liberation Army tank entering Independence Palace at noon on April 30, 1975, alongside the historic photograph of Tank 390 breaching the main gate.",
+            eventVi: "17 giờ ngày 26/4/1975, Chiến dịch Hồ Chí Minh bắt đầu, năm cánh quân vượt qua tuyến phòng thủ vòng ngoài tiến vào trung tâm Sài Gòn. 10 giờ 45 phút ngày 30/4/1975, xe tăng tiến vào Dinh Độc Lập, bắt sống toàn bộ nội các Dương Văn Minh. 11 giờ 30 phút, lá cờ cách mạng tung bay trên nóc Dinh Độc Lập.",
+            eventEn: "Starting at 5:00 PM on April 26, 1975, five army corps broke through outer defenses into central Saigon. At 10:45 AM on April 30, tanks entered Independence Palace and captured Dương Văn Minh's entire cabinet; at 11:30 AM, the revolutionary flag flew over the palace roof.",
+            sigVi: "Kết thúc thắng lợi 21 năm kháng chiến chống Mỹ, cứu nước và 30 năm chiến tranh giải phóng dân tộc (1945–1975), hoàn thành sự nghiệp giải phóng miền Nam, thống nhất đất nước.",
+            sigEn: "Successfully concluded the 21-year resistance war against the US and 30 years of national liberation warfare (1945–1975), accomplishing the complete liberation of South Vietnam and national reunification."
+          }
+        ]
+      },
+      {
+        id: "era-1986",
+        style: "classic_hall",
+        roomIndex: 3,
+        centerZ: -54,
+        roomTitleVi: "Gian 4: Công cuộc Đổi mới & Hội nhập Quốc tế (1986 – nay)",
+        roomTitleEn: "Hall 4: Đổi Mới Renovation & International Integration (1986 – Present)",
+        periodVi: "Giai đoạn 1986 – nay • Đại hội VI của Đảng & Phát triển đất nước",
+        periodEn: "Period 1986 – Present • 6th National Party Congress & National Development",
+        styleLabelVi: "Không gian trưng bày trang trọng kỷ nguyên Đổi mới",
+        styleLabelEn: "Grand Exhibition Gallery of the Đổi Mới Era",
+        artifacts: [
+          {
+            id: "art-1986-1",
+            code: "BTLS-1986-10",
+            slot: "left",
+            localZ: 3.5,
+            displayType: "pedestal_scroll",
+            dateVi: "15/12 – 18/12/1986",
+            dateEn: "December 15 – 18, 1986",
+            titleVi: "Đại hội đại biểu toàn quốc lần thứ VI của Đảng – Khởi xướng đường lối Đổi mới",
+            titleEn: "The 6th National Congress of the CPV – Initiating the Đổi Mới Policy",
+            sourceVi: "SGK Lịch sử 12; Văn kiện Đảng toàn tập",
+            sourceEn: "Grade 12 History Textbook; Complete Party Documents",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Flag_of_Vietnam.svg/640px-Flag_of_Vietnam.svg.png",
+            fallbackType: "document",
+            fallbackHeader: "ĐẠI HỘI ĐẠI BIỂU TOÀN QUỐC LẦN THỨ VI (12/1986)",
+            fallbackLines: [
+              "HÀ NỘI (15 – 18/12/1986)",
+              "“Nhìn thẳng vào sự thật, đánh giá đúng sự thật,",
+              "nói rõ sự thật” – Đổi mới toàn diện, đồng bộ,",
+              "trọng tâm là đổi mới kinh tế:",
+              "Xóa bỏ cơ chế tập trung quan liêu bao cấp,",
+              "phát triển kinh tế hàng hóa nhiều thành phần."
+            ],
+            contextVi: "Giữa thập niên 1980, đất nước lâm vào tình trạng khủng hoảng kinh tế - xã hội nghiêm trọng do hậu quả chiến tranh và duy trì quá lâu cơ chế quản lý tập trung quan liêu, bao cấp; đồng thời chịu tác động từ biến động của hệ thống xã hội chủ nghĩa thế giới.",
+            contextEn: "In the mid-1980s, Vietnam faced a severe socio-economic crisis stemming from war devastation and an overly prolonged centralized, bureaucratic subsidy mechanism, alongside global shifts in the socialist world.",
+            descVi: "Trưng bày văn kiện Báo cáo Chính trị tại Đại hội đại biểu toàn quốc lần thứ VI của Đảng Cộng sản Việt Nam (tháng 12/1986) – dấu mốc khởi đầu công cuộc Đổi mới toàn diện đất nước.",
+            descEn: "Display of the Political Report documents from the 6th National Congress of the Communist Party of Vietnam (December 1986), marking the launch of comprehensive national renovation (Đổi Mới).",
+            eventVi: "Đại hội VI xác định đổi mới toàn diện và đồng bộ, lấy đổi mới kinh tế làm trọng tâm: xóa bỏ cơ chế tập trung quan liêu bao cấp, hình thành cơ chế thị trường có sự quản lý của Nhà nước theo định hướng xã hội chủ nghĩa, thực hiện Ba chương trình kinh tế lớn (lương thực - thực phẩm, hàng tiêu dùng, hàng xuất khẩu).",
+            eventEn: "The 6th Congress mandated comprehensive renovation centered on economic reform: abolishing bureaucratic subsidies, building a state-regulated market economy oriented toward socialism, and prioritizing three major economic programs (food production, consumer goods, and exports).",
+            sigVi: "Mở ra bước ngoặt lịch sử đưa Việt Nam từng bước thoát khỏi khủng hoảng kinh tế - xã hội, khơi dậy sức sản xuất và đặt nền móng cho sự phát triển bền vững của đất nước.",
+            sigEn: "Marked a historic turning point that gradually lifted Vietnam out of socio-economic crisis, unleashed productive forces, and laid the foundation for sustainable national growth."
+          },
+          {
+            id: "art-1986-2",
+            code: "BTLS-1995-11",
+            slot: "right",
+            localZ: 3.5,
+            displayType: "glass_vitrine",
+            dateVi: "1995 – 2007",
+            dateEn: "1995 – 2007",
+            titleVi: "Dấu ấn hội nhập quốc tế: Gia nhập ASEAN (1995) & WTO (2007)",
+            titleEn: "Milestones of Global Integration: Joining ASEAN (1995) & WTO (2007)",
+            sourceVi: "SGK Lịch sử 12; Bộ Ngoại giao Việt Nam",
+            sourceEn: "Grade 12 History Textbook; Ministry of Foreign Affairs of Vietnam",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Flag_of_ASEAN.svg/640px-Flag_of_ASEAN.svg.png",
+            fallbackType: "photo_card",
+            fallbackHeader: "VIỆT NAM HỘI NHẬP QUỐC TẾ SÂU RỘNG",
+            fallbackLines: [
+              "11/7/1995: Bình thường hóa quan hệ Việt Nam – Hoa Kỳ",
+              "28/7/1995: Việt Nam chính thức gia nhập ASEAN",
+              "11/1998: Gia nhập Diễn đàn Hợp tác Kinh tế châu Á - TBD (APEC)",
+              "11/01/2007: Trở thành thành viên thứ 150 của Tổ chức",
+              "Thương mại Thế giới (WTO)."
+            ],
+            contextVi: "Thực hiện đường lối đối ngoại độc lập, tự chủ, hòa bình, hợp tác và phát triển, đa phương hóa, đa dạng hóa quan hệ quốc tế với phương châm \"Việt Nam muốn là bạn với tất cả các nước trong cộng đồng thế giới\".",
+            contextEn: "Guided by an independent, self-reliant, peaceful, cooperative, and diversified foreign policy under the motto 'Vietnam wishes to be a friend to all nations in the world community'.",
+            descVi: "Tủ kính trưng bày tư liệu về sự kiện Việt Nam chính thức trở thành thành viên thứ 7 của Hiệp hội các quốc gia Đông Nam Á (ASEAN) ngày 28/7/1995 và gia nhập Tổ chức Thương mại Thế giới (WTO) năm 2007.",
+            descEn: "Glass vitrine documenting Vietnam's official accession as the 7th member of the Association of Southeast Asian Nations (ASEAN) on July 28, 1995 and accession to the World Trade Organization (WTO) in 2007.",
+            eventVi: "Tháng 7/1995 đánh dấu bước ngoặt phá vỡ thế bao vây cấm vận: bình thường hóa quan hệ ngoại giao với Hoa Kỳ (11/7/1995) và gia nhập ASEAN (28/7/1995). Năm 2007, Việt Nam gia nhập WTO, mở rộng thị trường xuất khẩu và thu hút đầu tư quốc tế.",
+            eventEn: "July 1995 broke the diplomatic and economic embargo: Vietnam normalized relations with the United States (July 11, 1995) and joined ASEAN (July 28, 1995). In 2007, Vietnam joined the WTO, expanding global trade and foreign investment.",
+            sigVi: "Nâng cao vị thế và uy tín của Việt Nam trên trường quốc tế, tạo môi trường hòa bình, ổn định và tranh thủ nguồn lực bên ngoài phục vụ công nghiệp hóa, hiện đại hóa đất nước.",
+            sigEn: "Elevated Vietnam's international standing and prestige, secured a peaceful external environment, and mobilized global resources for national industrialization and modernization."
+          },
+          {
+            id: "art-1986-3",
+            code: "BTLS-2026-12",
+            slot: "center_end",
+            localZ: -3.5,
+            displayType: "monument_frame",
+            dateVi: "1986 – Nay",
+            dateEn: "1986 – Present",
+            titleVi: "Thành tựu 40 năm Đổi mới: Vị thế và Cơ đồ Việt Nam",
+            titleEn: "Four Decades of Đổi Mới Achievements: Vietnam's Standing & Foundation",
+            sourceVi: "SGK Lịch sử 12; Tổng cục Thống kê Việt Nam",
+            sourceEn: "Grade 12 History Textbook; General Statistics Office of Vietnam",
+            imageUrl: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Flag_of_Vietnam.svg/640px-Flag_of_Vietnam.svg.png",
+            fallbackType: "document",
+            fallbackHeader: "THÀNH TỰU CÔNG CUỘC ĐỔI MỚI (1986 – NAY)",
+            fallbackLines: [
+              "Từ nước thiếu lương thực trở thành nước xuất khẩu gạo",
+              "và nông sản hàng đầu thế giới; ra khỏi nhóm nước thu nhập thấp.",
+              "Thiết lập quan hệ ngoại giao với hơn 190 quốc gia,",
+              "mạng lưới Đối tác chiến lược & Đối tác chiến lược toàn diện.",
+              "Giữ vững độc lập, chủ quyền, ổn định chính trị – xã hội."
+            ],
+            contextVi: "Qua gần 40 năm kiên trì thực hiện đường lối Đổi mới do Đảng khởi xướng và lãnh đạo, nhân dân Việt Nam đã vượt qua nhiều thử thách của kinh tế thế giới để đạt được những thành tựu to lớn, có ý nghĩa lịch sử.",
+            contextEn: "Over nearly four decades of steadfastly pursuing the Đổi Mới renovation policy, the Vietnamese people have overcome global economic headwinds to achieve monumental, historically significant accomplishments.",
+            descVi: "Bảng tổng hợp tư liệu và biểu tượng thành tựu phát triển kinh tế - xã hội, quốc phòng - an ninh và đối ngoại của Việt Nam từ năm 1986 đến nay.",
+            descEn: "Synthesis panel and emblem highlighting Vietnam's socio-economic, defense-security, and diplomatic achievements from 1986 to the present day.",
+            eventVi: "Kinh tế duy trì tốc độ tăng trưởng cao liên tục trong nhiều thập kỷ; cơ cấu kinh tế chuyển dịch tích cực theo hướng công nghiệp hóa, hiện đại hóa và chuyển đổi số; đời sống vật chất và tinh thần của nhân dân được cải thiện rõ rệt; công tác xóa đói giảm nghèo được quốc tế ghi nhận.",
+            eventEn: "Sustained high economic growth over decades; structural transformation toward industrialization, modernization, and digital transformation; marked improvements in living standards; and internationally recognized poverty reduction.",
+            sigVi: "Khẳng định đường lối Đổi mới của Việt Nam là đúng đắn, sáng tạo; đúng như nhận định tổng kết: \"Đất nước ta chưa bao giờ có được cơ đồ, tiềm lực, vị thế và uy tín quốc tế như ngày nay\".",
+            sigEn: "Affirms the soundness and creativity of Vietnam's Đổi Mới path, confirming that the nation has never before possessed such foundation, potential, international standing, and prestige as it does today."
+          }
+        ]
+      }
+    ];
+
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0d12);
+    scene.fog = new THREE.FogExp2(0x0b0d12, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 140);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const hemiLight = new THREE.HemisphereLight(0xfff4e0, 0x1e222d, 0.55);
+    scene.add(hemiLight);
+
+    const colliders = [];
+    function addCollider(minX, maxX, minZ, maxZ) {
+      colliders.push({
+        minX: Math.min(minX, maxX),
+        maxX: Math.max(minX, maxX),
+        minZ: Math.min(minZ, maxZ),
+        maxZ: Math.max(minZ, maxZ)
+      });
+    }
+
+    const interactiveExhibits = [];
+    const allArtifactsFlat = [];
+
+    function wrapLines(ctx, text, maxWidth) {
+      const words = String(text).split(/\s+/);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const test = current ? current + " " + word : word;
+        if (ctx.measureText(test).width <= maxWidth) {
+          current = test;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function createSignTexture(options) {
+      const {
+        width = 1024,
+        height = 512,
+        bgColor = "#1a1410",
+        borderColor = "#d4af37",
+        headerText = "",
+        titleVi = "",
+        titleEn = "",
+        subtitle = ""
+      } = options;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+
+      const pad = Math.round(width * 0.025);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = Math.max(4, Math.round(width * 0.006));
+      ctx.strokeRect(pad, pad, width - pad * 2, height - pad * 2);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pad + 10, pad + 10, width - (pad + 10) * 2, height - (pad + 10) * 2);
+
+      const safeWidth = width - pad * 4;
+      let cursorY = pad + height * 0.14;
+
+      if (headerText) {
+        ctx.fillStyle = "#e0b857";
+        ctx.font = `700 ${Math.round(height * 0.065)}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(headerText, width / 2, cursorY, safeWidth);
+        cursorY += height * 0.11;
+      }
+
+      if (titleVi) {
+        let fontSize = Math.round(height * 0.105);
+        let lines = [];
+        while (fontSize >= 20) {
+          ctx.font = `700 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+          lines = wrapLines(ctx, titleVi, safeWidth);
+          if (lines.length * fontSize * 1.25 <= height * 0.42) break;
+          fontSize -= 3;
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const line of lines) {
+          ctx.fillText(line, width / 2, cursorY);
+          cursorY += fontSize * 1.24;
+        }
+        cursorY += height * 0.02;
+      }
+
+      if (titleEn) {
+        let fontSize = Math.round(height * 0.068);
+        let lines = [];
+        while (fontSize >= 16) {
+          ctx.font = `500 ${fontSize}px "Segoe UI", Arial, sans-serif`;
+          lines = wrapLines(ctx, titleEn, safeWidth);
+          if (lines.length * fontSize * 1.22 <= height * 0.26) break;
+          fontSize -= 2;
+        }
+        ctx.fillStyle = "#cbd5e1";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const line of lines) {
+          ctx.fillText(line, width / 2, cursorY);
+          cursorY += fontSize * 1.22;
+        }
+      }
+
+      if (subtitle) {
+        ctx.fillStyle = "#f3dba0";
+        ctx.font = `600 ${Math.round(height * 0.058)}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(subtitle, width / 2, height - pad - height * 0.08, safeWidth);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.encoding = THREE.sRGBEncoding;
+      texture.anisotropy = maxAnisotropy;
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function createSingleFacedPlaque(width, height, texture, frameColor = 0x3b2616) {
+      const group = new THREE.Group();
+
+      const frameGeo = new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.04);
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: frameColor,
+        roughness: 0.55,
+        metalness: 0.25
+      });
+      const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+      frameMesh.position.z = -0.022;
+      frameMesh.castShadow = true;
+      frameMesh.receiveShadow = true;
+      group.add(frameMesh);
+
+      const faceGeo = new THREE.PlaneGeometry(width, height);
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.45,
+        metalness: 0.05
+      });
+      const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+      faceMesh.position.z = 0.002;
+      group.add(faceMesh);
+
+      return group;
+    }
+
+    function generateFallbackArchivalCanvas(artifact) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 680;
+      const ctx = canvas.getContext("2d");
+
+      const isDoc = artifact.fallbackType === "document";
+      const grad = ctx.createLinearGradient(0, 0, 960, 680);
+      if (isDoc) {
+        grad.addColorStop(0, "#f3e7c9");
+        grad.addColorStop(1, "#dfd0a8");
+      } else {
+        grad.addColorStop(0, "#232730");
+        grad.addColorStop(1, "#14171f");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 960, 680);
+
+      ctx.strokeStyle = isDoc ? "#7c2d12" : "#d4af37";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(24, 24, 912, 632);
+
+      ctx.strokeStyle = isDoc ? "rgba(124,45,18,0.4)" : "rgba(212,175,55,0.4)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(38, 38, 884, 604);
+
+      ctx.fillStyle = isDoc ? "#991b1b" : "#e0b857";
+      ctx.font = '700 22px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(`TƯ LIỆU LƯU TRỮ • MÃ SỐ: ${artifact.code}`, 480, 82);
+
+      ctx.beginPath();
+      ctx.moveTo(120, 106);
+      ctx.lineTo(840, 106);
+      ctx.strokeStyle = isDoc ? "#991b1b" : "#e0b857";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = isDoc ? "#1c1917" : "#ffffff";
+      ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
+      const headLines = wrapLines(ctx, artifact.fallbackHeader || artifact.titleVi, 820);
+      let y = 162;
+      for (const hl of headLines) {
+        ctx.fillText(hl, 480, y);
+        y += 44;
+      }
+
+      y += 24;
+      ctx.fillStyle = isDoc ? "#292524" : "#e2e8f0";
+      ctx.font = '500 26px "Segoe UI", Arial, sans-serif';
+      const lines = artifact.fallbackLines || [artifact.titleVi, artifact.dateVi];
+      for (const rawLine of lines) {
+        const wrapped = wrapLines(ctx, rawLine, 800);
+        for (const wl of wrapped) {
+          ctx.fillText(wl, 480, y);
+          y += 38;
+        }
+        y += 10;
+      }
+
+      ctx.fillStyle = isDoc ? "#57534e" : "#94a3b8";
+      ctx.font = 'italic 20px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Nguồn: ${artifact.sourceVi}`, 480, 610, 840);
+
+      return canvas;
+    }
+
+    function loadExhibitTextureWithFallback(artifact, onReadyTexture) {
+      const fallbackCanvas = generateFallbackArchivalCanvas(artifact);
+      artifact.fallbackDataUrl = fallbackCanvas.toDataURL("image/png");
+      artifact.activeImageUrl = artifact.fallbackDataUrl;
+      artifact.isUsingFallback = true;
+
+      const fallbackTex = new THREE.CanvasTexture(fallbackCanvas);
+      fallbackTex.encoding = THREE.sRGBEncoding;
+      fallbackTex.anisotropy = maxAnisotropy;
+      onReadyTexture(fallbackTex);
+
+      if (!artifact.imageUrl) return;
+
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = 960;
+          c.height = 680;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#12151c";
+          ctx.fillRect(0, 0, 960, 680);
+
+          const scale = Math.min(900 / img.width, 620 / img.height);
+          const w = img.width * scale;
+          const h = img.height * scale;
+          ctx.drawImage(img, (960 - w) / 2, (680 - h) / 2, w, h);
+
+          ctx.strokeStyle = "#d4af37";
+          ctx.lineWidth = 6;
+          ctx.strokeRect(18, 18, 924, 644);
+
+          const tex = new THREE.CanvasTexture(c);
+          tex.encoding = THREE.sRGBEncoding;
+          tex.anisotropy = maxAnisotropy;
+          artifact.activeImageUrl = artifact.imageUrl;
+          artifact.isUsingFallback = false;
+          onReadyTexture(tex);
+        } catch (err) {}
+      };
+      img.onerror = () => {};
+      img.src = artifact.imageUrl;
+    }
+
+    function createFloorTexture(style) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+
+      if (style === "wood_traditional") {
+        ctx.fillStyle = "#7a5230";
+        ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 8; i++) {
+          ctx.fillStyle = i % 2 === 0 ? "rgba(255,220,175,0.06)" : "rgba(20,10,5,0.1)";
+          ctx.fillRect(0, i * 64, 512, 62);
+          ctx.fillStyle = "rgba(30,15,5,0.35)";
+          ctx.fillRect(0, i * 64 + 62, 512, 2);
+        }
+      } else if (style === "classic_hall") {
+        ctx.fillStyle = "#d8d2c5";
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = "rgba(120,110,95,0.35)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(2, 2, 252, 252);
+        ctx.strokeRect(258, 258, 252, 252);
+        ctx.fillStyle = "rgba(180,170,155,0.22)";
+        ctx.fillRect(256, 0, 256, 256);
+        ctx.fillRect(0, 256, 256, 256);
+      } else {
+        ctx.fillStyle = "#1b1f29";
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, 254, 254);
+        ctx.strokeRect(257, 1, 254, 254);
+        ctx.strokeRect(1, 257, 254, 254);
+        ctx.strokeRect(257, 257, 254, 254);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 7);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = maxAnisotropy;
+      return tex;
+    }
+
+    const ROOM_WIDTH = 14;
+    const ROOM_LENGTH = 16;
+    const ROOM_HEIGHT = 6.2;
+    const DOOR_WIDTH = 4.4;
+
+    function buildWallWithDoorway(zPos, wallMat, trimMat) {
+      const sideWidth = (ROOM_WIDTH - DOOR_WIDTH) / 2;
+      const lintelHeight = ROOM_HEIGHT - 3.8;
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(sideWidth, ROOM_HEIGHT, 0.45), wallMat);
+      leftWall.position.set(-(DOOR_WIDTH / 2 + sideWidth / 2), ROOM_HEIGHT / 2, zPos);
+      leftWall.receiveShadow = true;
+      scene.add(leftWall);
+      addCollider(-(ROOM_WIDTH / 2), -(DOOR_WIDTH / 2), zPos - 0.35, zPos + 0.35);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(sideWidth, ROOM_HEIGHT, 0.45), wallMat);
+      rightWall.position.set(DOOR_WIDTH / 2 + sideWidth / 2, ROOM_HEIGHT / 2, zPos);
+      rightWall.receiveShadow = true;
+      scene.add(rightWall);
+      addCollider(DOOR_WIDTH / 2, ROOM_WIDTH / 2, zPos - 0.35, zPos + 0.35);
+
+      const topLintel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_WIDTH, lintelHeight, 0.45), wallMat);
+      topLintel.position.set(0, ROOM_HEIGHT - lintelHeight / 2, zPos);
+      scene.add(topLintel);
+
+      const postGeo = new THREE.BoxGeometry(0.18, 3.8, 0.52);
+      const postL = new THREE.Mesh(postGeo, trimMat);
+      postL.position.set(-DOOR_WIDTH / 2, 1.9, zPos);
+      scene.add(postL);
+
+      const postR = new THREE.Mesh(postGeo, trimMat);
+      postR.position.set(DOOR_WIDTH / 2, 1.9, zPos);
+      scene.add(postR);
+
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(DOOR_WIDTH + 0.36, 0.22, 0.54), trimMat);
+      beam.position.set(0, 3.85, zPos);
+      scene.add(beam);
+    }
+
+    function buildArtifactDisplay(era, artifact, globalIndex) {
+      const group = new THREE.Group();
+
+      let wx = 0;
+      let wz = era.centerZ + artifact.localZ;
+      let rotY = 0;
+
+      if (artifact.slot === "left") {
+        wx = -3.7;
+        rotY = Math.PI / 2;
+      } else if (artifact.slot === "right") {
+        wx = 3.7;
+        rotY = -Math.PI / 2;
+      } else {
+        wx = 0;
+        wz = era.centerZ - 4.4;
+        rotY = 0;
+      }
+
+      group.position.set(wx, 0, wz);
+      group.rotation.y = rotY;
+      scene.add(group);
+
+      const colRadius = artifact.slot === "center_end" ? 1.35 : 1.05;
+      addCollider(wx - colRadius, wx + colRadius, wz - colRadius, wz + colRadius);
+
+      const isModern = era.style === "modern_spotlight";
+      const isWood = era.style === "wood_traditional";
+
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: isModern ? 0x161922 : isWood ? 0x4a2c18 : 0x5c5346,
+        roughness: 0.45,
+        metalness: isModern ? 0.35 : 0.15
+      });
+      const goldTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xd4af37,
+        roughness: 0.3,
+        metalness: 0.75
+      });
+
+      const pedW = artifact.slot === "center_end" ? 2.2 : 1.55;
+      const pedD = artifact.slot === "center_end" ? 1.2 : 1.1;
+      const pedH = 1.05;
+
+      const pedestal = new THREE.Mesh(new THREE.BoxGeometry(pedW, pedH, pedD), baseMat);
+      pedestal.position.y = pedH / 2;
+      pedestal.castShadow = true;
+      pedestal.receiveShadow = true;
+      group.add(pedestal);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(pedW + 0.06, 0.07, pedD + 0.06), goldTrimMat);
+      trim.position.y = pedH - 0.04;
+      group.add(trim);
+
+      const panelW = artifact.slot === "center_end" ? 2.35 : 1.75;
+      const panelH = artifact.slot === "center_end" ? 1.65 : 1.25;
+      const panelCenterY = pedH + panelH / 2 + 0.22;
+
+      const placeholderTex = createSignTexture({
+        width: 1024,
+        height: 720,
+        bgColor: "#1b1f29",
+        borderColor: "#d4af37",
+        headerText: artifact.code,
+        titleVi: artifact.titleVi,
+        titleEn: artifact.titleEn,
+        subtitle: artifact.dateVi
+      });
+
+      const archivalPlaque = createSingleFacedPlaque(
+        panelW,
+        panelH,
+        placeholderTex,
+        isWood ? 0x4a2c18 : 0x222630
+      );
+      archivalPlaque.position.set(0, panelCenterY, -0.18);
+      group.add(archivalPlaque);
+
+      loadExhibitTextureWithFallback(artifact, (loadedTex) => {
+        const faceMesh = archivalPlaque.children[1];
+        if (faceMesh && faceMesh.material) {
+          faceMesh.material.map = loadedTex;
+          faceMesh.material.needsUpdate = true;
+        }
+      });
+
+      if (artifact.displayType.includes("glass_vitrine")) {
+        const glassH = panelH + 0.45;
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: 0xdbeafe,
+          transparent: true,
+          opacity: 0.2,
+          roughness: 0.08,
+          metalness: 0.1
+        });
+        const glassBox = new THREE.Mesh(
+          new THREE.BoxGeometry(panelW + 0.22, glassH, pedD - 0.08),
+          glassMat
+        );
+        glassBox.position.set(0, pedH + glassH / 2, 0);
+        group.add(glassBox);
+
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(panelW + 0.28, 0.08, pedD - 0.02),
+          baseMat
+        );
+        cap.position.set(0, pedH + glassH + 0.04, 0);
+        group.add(cap);
+      }
+
+      const propGroup = new THREE.Group();
+      propGroup.position.set(0, pedH + 0.02, 0.26);
+      if (artifact.artifactShape === "tank_390") {
+        const hull = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.18, 0.36),
+          new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.5 })
+        );
+        hull.position.y = 0.11;
+        const turret = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.18, 0.12, 16),
+          new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.45 })
+        );
+        turret.position.set(-0.04, 0.24, 0);
+        const barrel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.022, 0.025, 0.42, 10),
+          new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.4 })
+        );
+        barrel.rotation.z = Math.PI / 2;
+        barrel.position.set(0.24, 0.25, 0);
+        propGroup.add(hull, turret, barrel);
+      } else {
+        const scroll = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, 0.52, 16),
+          new THREE.MeshStandardMaterial({ color: 0xead7b7, roughness: 0.6 })
+        );
+        scroll.rotation.z = Math.PI / 2;
+        scroll.position.y = 0.06;
+        const standL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.14), goldTrimMat);
+        standL.position.set(-0.18, 0.06, 0);
+        const standR = standL.clone();
+        standR.position.x = 0.18;
+        propGroup.add(scroll, standL, standR);
+      }
+      group.add(propGroup);
+
+      const labelTex = createSignTexture({
+        width: 1024,
+        height: 360,
+        bgColor: isModern ? "#0f172a" : "#24160c",
+        borderColor: "#e0b857",
+        headerText: `${artifact.dateVi} • ${artifact.code}`,
+        titleVi: artifact.titleVi,
+        titleEn: artifact.titleEn
+      });
+      const namePlaque = createSingleFacedPlaque(
+        pedW * 0.88,
+        0.44,
+        labelTex,
+        0x5c3a1e
+      );
+      namePlaque.position.set(0, 0.68, pedD / 2 + 0.04);
+      namePlaque.rotation.x = -0.22;
+      group.add(namePlaque);
+
+      const spot = new THREE.SpotLight(
+        isModern ? 0xfff5e4 : 0xffdf9e,
+        isModern ? 1.55 : 1.15,
+        9.5,
+        Math.PI / 5,
+        0.45,
+        1.2
+      );
+      spot.position.set(wx + (artifact.slot === "left" ? 1.3 : artifact.slot === "right" ? -1.3 : 0), 4.8, wz + (artifact.slot === "center_end" ? 1.4 : 0));
+      spot.target.position.set(wx, 1.55, wz);
+      scene.add(spot);
+      scene.add(spot.target);
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(panelW + 0.5, 2.9, pedD + 0.6),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitMesh.position.set(0, 1.45, 0);
+      hitMesh.userData = { exhibitIndex: globalIndex };
+      group.add(hitMesh);
+
+      interactiveExhibits.push({
+        globalIndex,
+        era,
+        artifact,
+        group,
+        hitMesh,
+        worldPos: new THREE.Vector3(wx, 1.5, wz)
+      });
+    }
+
+    function buildMuseumArchitecture() {
+      let globalExhibitCounter = 0;
+
+      MUSEUM_ERAS.forEach((era, idx) => {
+        const cz = era.centerZ;
+        const floorTex = createFloorTexture(era.style);
+
+        const floorMat = new THREE.MeshStandardMaterial({
+          map: floorTex,
+          roughness: era.style === "modern_spotlight" ? 0.35 : 0.6,
+          metalness: era.style === "modern_spotlight" ? 0.15 : 0.05
+        });
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_LENGTH), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.set(0, 0, cz);
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        let wallColor = 0xe9dec8;
+        let trimColor = 0x5c361a;
+        let ceilColor = 0x3e2412;
+
+        if (era.style === "classic_hall") {
+          wallColor = 0xdfd8ca;
+          trimColor = 0x8c734b;
+          ceilColor = 0xf2efe9;
+        } else if (era.style === "modern_spotlight") {
+          wallColor = 0x181c26;
+          trimColor = 0x334155;
+          ceilColor = 0x0d1017;
+        }
+
+        const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.78 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.45, metalness: 0.2 });
+        const ceilMat = new THREE.MeshStandardMaterial({ color: ceilColor, roughness: 0.8 });
+
+        const sideWallGeo = new THREE.BoxGeometry(0.45, ROOM_HEIGHT, ROOM_LENGTH);
+        const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
+        leftWall.position.set(-ROOM_WIDTH / 2, ROOM_HEIGHT / 2, cz);
+        leftWall.receiveShadow = true;
+        scene.add(leftWall);
+        addCollider(-ROOM_WIDTH / 2 - 0.4, -ROOM_WIDTH / 2 + 0.3, cz - ROOM_LENGTH / 2, cz + ROOM_LENGTH / 2);
+
+        const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+        rightWall.position.set(ROOM_WIDTH / 2, ROOM_HEIGHT / 2, cz);
+        rightWall.receiveShadow = true;
+        scene.add(rightWall);
+        addCollider(ROOM_WIDTH / 2 - 0.3, ROOM_WIDTH / 2 + 0.4, cz - ROOM_LENGTH / 2, cz + ROOM_LENGTH / 2);
+
+        const moldGeo = new THREE.BoxGeometry(0.54, 0.95, ROOM_LENGTH);
+        const moldL = new THREE.Mesh(moldGeo, trimMat);
+        moldL.position.set(-ROOM_WIDTH / 2, 0.475, cz);
+        scene.add(moldL);
+        const moldR = new THREE.Mesh(moldGeo, trimMat);
+        moldR.position.set(ROOM_WIDTH / 2, 0.475, cz);
+        scene.add(moldR);
+
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_LENGTH), ceilMat);
+        ceiling.rotation.x = Math.PI / 2;
+        ceiling.position.set(0, ROOM_HEIGHT, cz);
+        scene.add(ceiling);
+
+        if (era.style === "wood_traditional") {
+          for (let bz = -6; bz <= 6; bz += 4) {
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH - 0.5, 0.36, 0.32), trimMat);
+            beam.position.set(0, ROOM_HEIGHT - 0.18, cz + bz);
+            scene.add(beam);
+
+            [-ROOM_WIDTH / 2 + 0.45, ROOM_WIDTH / 2 - 0.45].forEach((px) => {
+              const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, ROOM_HEIGHT, 16), trimMat);
+              col.position.set(px, ROOM_HEIGHT / 2, cz + bz);
+              col.castShadow = true;
+              scene.add(col);
+            });
+          }
+          const warmLight = new THREE.PointLight(0xffcb77, 0.95, 22);
+          warmLight.position.set(0, ROOM_HEIGHT - 0.7, cz);
+          scene.add(warmLight);
+        } else if (era.style === "classic_hall") {
+          const skylightFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(6.5, 0.25, 9.5),
+            new THREE.MeshBasicMaterial({ color: 0xfff8e7 })
+          );
+          skylightFrame.position.set(0, ROOM_HEIGHT - 0.05, cz);
+          scene.add(skylightFrame);
+
+          const hallLight = new THREE.PointLight(0xfff4dc, 0.9, 24);
+          hallLight.position.set(0, ROOM_HEIGHT - 0.6, cz);
+          scene.add(hallLight);
+        } else {
+          [-3.2, 3.2].forEach((tx) => {
+            const track = new THREE.Mesh(
+              new THREE.BoxGeometry(0.14, 0.12, ROOM_LENGTH - 2),
+              new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8 })
+            );
+            track.position.set(tx, ROOM_HEIGHT - 0.12, cz);
+            scene.add(track);
+          });
+          const coolFill = new THREE.PointLight(0x93c5fd, 0.45, 20);
+          coolFill.position.set(0, ROOM_HEIGHT - 0.6, cz);
+          scene.add(coolFill);
+        }
+
+        if (idx === 0) {
+          const backWall = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH, ROOM_HEIGHT, 0.45), wallMat);
+          backWall.position.set(0, ROOM_HEIGHT / 2, cz + ROOM_LENGTH / 2);
+          scene.add(backWall);
+          addCollider(-ROOM_WIDTH / 2, ROOM_WIDTH / 2, cz + ROOM_LENGTH / 2 - 0.4, cz + ROOM_LENGTH / 2 + 0.4);
+        }
+
+        const northZ = cz - ROOM_LENGTH / 2;
+        if (idx < MUSEUM_ERAS.length - 1) {
+          buildWallWithDoorway(northZ, wallMat, trimMat);
+
+          const corrFloor = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH + 0.4, 2.2), floorMat);
+          corrFloor.rotation.x = -Math.PI / 2;
+          corrFloor.position.set(0, 0.002, northZ - 1.0);
+          scene.add(corrFloor);
+
+          const corrCeil = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_WIDTH + 0.4, 2.2), ceilMat);
+          corrCeil.rotation.x = Math.PI / 2;
+          corrCeil.position.set(0, 3.9, northZ - 1.0);
+          scene.add(corrCeil);
+
+          const nextEra = MUSEUM_ERAS[idx + 1];
+          const portalTex = createSignTexture({
+            width: 1024,
+            height: 280,
+            bgColor: "#1b1410",
+            borderColor: "#e0b857",
+            titleVi: nextEra.roomTitleVi,
+            titleEn: nextEra.roomTitleEn
+          });
+          const portalSign = createSingleFacedPlaque(3.8, 0.92, portalTex, 0x3b2616);
+          portalSign.position.set(0, 4.65, northZ + 0.28);
+          scene.add(portalSign);
+        } else {
+          const endWall = new THREE.Mesh(new THREE.BoxGeometry(ROOM_WIDTH, ROOM_HEIGHT, 0.45), wallMat);
+          endWall.position.set(0, ROOM_HEIGHT / 2, northZ);
+          scene.add(endWall);
+          addCollider(-ROOM_WIDTH / 2, ROOM_WIDTH / 2, northZ - 0.4, northZ + 0.4);
+        }
+
+        const hallBannerTex = createSignTexture({
+          width: 1024,
+          height: 320,
+          bgColor: era.style === "modern_spotlight" ? "#111827" : "#26180d",
+          borderColor: "#e0b857",
+          headerText: era.styleLabelVi,
+          titleVi: era.roomTitleVi,
+          titleEn: era.roomTitleEn
+        });
+        const hallSign = createSingleFacedPlaque(3.6, 1.05, hallBannerTex, 0x3b2616);
+        if (idx === 0) {
+          hallSign.position.set(0, 4.45, northZ + 0.28);
+        } else {
+          hallSign.position.set(-ROOM_WIDTH / 2 + 0.28, 3.6, cz + 5.8);
+          hallSign.rotation.y = Math.PI / 2;
+        }
+        scene.add(hallSign);
+
+        era.artifacts.forEach((artifact) => {
+          allArtifactsFlat.push({ era, artifact });
+          buildArtifactDisplay(era, artifact, globalExhibitCounter++);
+        });
+      });
+    }
+
+    buildMuseumArchitecture();
+
+    const player = {
+      x: 0,
+      y: 1.65,
+      z: 6.2,
+      yaw: 0,
+      pitch: 0,
+      radius: 0.48,
+      speed: 5.2
+    };
+
+    const keysPressed = {};
+    let isDossierOpen = false;
+    let isDraggingLook = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    let pointerDraggedDistance = 0;
+
+    function updateCameraTransform() {
+      camera.position.set(player.x, player.y, player.z);
+      const euler = new THREE.Euler(player.pitch, player.yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(euler);
+    }
+    updateCameraTransform();
+
+    function checkCollision(nx, nz) {
+      const r = player.radius;
+      for (const box of colliders) {
+        if (
+          nx + r > box.minX &&
+          nx - r < box.maxX &&
+          nz + r > box.minZ &&
+          nz - r < box.maxZ
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && isDossierOpen) {
+        closeDossier();
+        return;
+      }
+      if (isDossierOpen) {
+        if (e.code === "ArrowLeft") navigateArtifact(-1);
+        if (e.code === "ArrowRight") navigateArtifact(1);
+        return;
+      }
+
+      keysPressed[e.code] = true;
+
+      if (e.code === "KeyE") {
+        triggerNearestOrHoveredArtifact();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keysPressed[e.code] = false;
+    });
+
+    document.querySelectorAll(".v-key[data-key]").forEach((btn) => {
+      const code = btn.dataset.key;
+      const press = (ev) => {
+        ev.preventDefault();
+        keysPressed[code] = true;
+        btn.classList.add("pressed");
+      };
+      const release = (ev) => {
+        ev.preventDefault();
+        keysPressed[code] = false;
+        btn.classList.remove("pressed");
+      };
+      btn.addEventListener("mousedown", press);
+      btn.addEventListener("mouseup", release);
+      btn.addEventListener("mouseleave", release);
+      btn.addEventListener("touchstart", press, { passive: false });
+      btn.addEventListener("touchend", release, { passive: false });
+    });
+
+    container.addEventListener("mousedown", (e) => {
+      if (isDossierOpen) return;
+      isDraggingLook = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      pointerDraggedDistance = 0;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (isDossierOpen) return;
+
+      if (document.pointerLockElement === container) {
+        player.yaw -= e.movementX * 0.0022;
+        player.pitch -= e.movementY * 0.0022;
+        player.pitch = Math.max(-0.75, Math.min(0.75, player.pitch));
+        updateCameraTransform();
+      } else if (isDraggingLook) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        pointerDraggedDistance += Math.hypot(dx, dy);
+
+        player.yaw -= dx * 0.0032;
+        player.pitch -= dy * 0.0026;
+        player.pitch = Math.max(-0.75, Math.min(0.75, player.pitch));
+        updateCameraTransform();
+      }
+
+      updateMouseRaycast(e.clientX, e.clientY);
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (!isDraggingLook) return;
+      isDraggingLook = false;
+
+      if (pointerDraggedDistance < 6 && !isDossierOpen) {
+        updateMouseRaycast(e.clientX, e.clientY);
+        if (hoveredExhibitIndex !== -1) {
+          openDossierByIndex(hoveredExhibitIndex);
+        }
+      }
+    });
+
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+    container.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    container.addEventListener("touchmove", (e) => {
+      if (isDossierOpen || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - lastTouchX;
+      const dy = e.touches[0].clientY - lastTouchY;
+      lastTouchX = e.touches[0].clientX;
+      lastTouchY = e.touches[0].clientY;
+      player.yaw -= dx * 0.004;
+      player.pitch = Math.max(-0.75, Math.min(0.75, player.pitch - dy * 0.003));
+      updateCameraTransform();
+    }, { passive: true });
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2(0, 0);
+    const hitMeshes = interactiveExhibits.map((ex) => ex.hitMesh);
+
+    let hoveredExhibitIndex = -1;
+    let nearestExhibitIndex = -1;
+
+    const interactPromptEl = document.getElementById("interact-prompt");
+    const promptViEl = document.getElementById("prompt-vi");
+    const promptEnEl = document.getElementById("prompt-en");
+    const crosshairEl = document.getElementById("crosshair");
+
+    function updateMouseRaycast(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(hitMeshes, false);
+      if (hits.length > 0 && hits[0].distance <= 9.5) {
+        hoveredExhibitIndex = hits[0].object.userData.exhibitIndex;
+        container.style.cursor = "pointer";
+      } else {
+        hoveredExhibitIndex = -1;
+        container.style.cursor = isDraggingLook ? "grabbing" : "grab";
+      }
+    }
+
+    function updateProximityInteraction() {
+      let bestIdx = -1;
+      let bestDist = 3.6;
+
+      for (const ex of interactiveExhibits) {
+        const d = Math.hypot(player.x - ex.worldPos.x, player.z - ex.worldPos.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = ex.globalIndex;
+        }
+      }
+      nearestExhibitIndex = bestIdx;
+
+      const activeIdx = hoveredExhibitIndex !== -1 ? hoveredExhibitIndex : nearestExhibitIndex;
+      if (activeIdx !== -1 && !isDossierOpen) {
+        const item = interactiveExhibits[activeIdx].artifact;
+        interactPromptEl.style.display = "block";
+        crosshairEl.classList.add("active");
+        promptViEl.textContent = `[Click vào hiện vật hoặc bấm E để xem hồ sơ chi tiết] • ${item.titleVi}`;
+        promptEnEl.textContent = `[Click exhibit or press E to view detailed dossier] • ${item.titleEn}`;
+      } else {
+        interactPromptEl.style.display = "none";
+        crosshairEl.classList.remove("active");
+      }
+    }
+
+    function triggerNearestOrHoveredArtifact() {
+      const targetIdx = hoveredExhibitIndex !== -1 ? hoveredExhibitIndex : nearestExhibitIndex;
+      if (targetIdx !== -1) {
+        openDossierByIndex(targetIdx);
+      }
+    }
+
+    const minimapCanvas = document.getElementById("minimap-canvas");
+    const mCtx = minimapCanvas.getContext("2d");
+    let currentEraIndex = 0;
+
+    function renderMinimap() {
+      const w = minimapCanvas.width;
+      const h = minimapCanvas.height;
+      mCtx.clearRect(0, 0, w, h);
+
+      mCtx.fillStyle = "#0b0e14";
+      mCtx.fillRect(0, 0, w, h);
+
+      function worldToMap(wx, wz) {
+        const mx = ((8 - wz) / 70) * (w - 20) + 10;
+        const my = ((wx + 7) / 14) * (h - 24) + 12;
+        return { x: mx, y: my };
+      }
+
+      MUSEUM_ERAS.forEach((era, idx) => {
+        const topLeft = worldToMap(-7, era.centerZ + 8);
+        const botRight = worldToMap(7, era.centerZ - 8);
+        const rw = botRight.x - topLeft.x;
+        const rh = botRight.y - topLeft.y;
+
+        mCtx.fillStyle = idx === currentEraIndex ? "rgba(224, 184, 87, 0.22)" : "rgba(255, 255, 255, 0.06)";
+        mCtx.strokeStyle = idx === currentEraIndex ? "#e0b857" : "rgba(255, 255, 255, 0.25)";
+        mCtx.lineWidth = 1.4;
+        mCtx.fillRect(topLeft.x, topLeft.y, rw, rh);
+        mCtx.strokeRect(topLeft.x, topLeft.y, rw, rh);
+
+        mCtx.fillStyle = "#cbd5e1";
+        mCtx.font = "bold 9px sans-serif";
+        mCtx.textAlign = "center";
+        mCtx.fillText(`G${idx + 1}`, topLeft.x + rw / 2, topLeft.y + 11);
+      });
+
+      interactiveExhibits.forEach((ex) => {
+        const p = worldToMap(ex.worldPos.x, ex.worldPos.z);
+        mCtx.beginPath();
+        mCtx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        mCtx.fillStyle = "#f59e0b";
+        mCtx.fill();
+      });
+
+      const pp = worldToMap(player.x, player.z);
+      mCtx.save();
+      mCtx.translate(pp.x, pp.y);
+      const angle = Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
+      mCtx.rotate(angle);
+
+      mCtx.beginPath();
+      mCtx.moveTo(7, 0);
+      mCtx.lineTo(-5, -4);
+      mCtx.lineTo(-3, 0);
+      mCtx.lineTo(-5, 4);
+      mCtx.closePath();
+      mCtx.fillStyle = "#38bdf8";
+      mCtx.fill();
+      mCtx.restore();
+    }
+
+    minimapCanvas.addEventListener("click", (e) => {
+      const rect = minimapCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const ratio = (mx - 10) / (minimapCanvas.width - 20);
+      const targetEraIdx = Math.max(0, Math.min(MUSEUM_ERAS.length - 1, Math.floor(ratio * MUSEUM_ERAS.length)));
+      teleportToEra(targetEraIdx);
+    });
+
+    const eraNavEl = document.getElementById("era-nav");
+
+    function buildEraNavButtons() {
+      eraNavEl.innerHTML = "";
+      MUSEUM_ERAS.forEach((era, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "era-btn" + (idx === 0 ? " active" : "");
+        btn.innerHTML = `
+          <span class="vi-text">${era.roomTitleVi}</span>
+          <span class="en-text">${era.roomTitleEn}</span>
+        `;
+        btn.onclick = () => teleportToEra(idx);
+        eraNavEl.appendChild(btn);
+      });
+    }
+    buildEraNavButtons();
+
+    function teleportToEra(idx) {
+      const era = MUSEUM_ERAS[idx];
+      if (!era) return;
+      player.x = 0;
+      player.z = era.centerZ + 5.8;
+      player.yaw = 0;
+      player.pitch = 0;
+      updateCameraTransform();
+      updateCurrentRoomHUD();
+    }
+
+    function updateCurrentRoomHUD() {
+      let closestIdx = 0;
+      let minDist = Infinity;
+      MUSEUM_ERAS.forEach((era, idx) => {
+        const d = Math.abs(player.z - era.centerZ);
+        if (d < minDist) {
+          minDist = d;
+          closestIdx = idx;
+        }
+      });
+
+      if (closestIdx !== currentEraIndex) {
+        currentEraIndex = closestIdx;
+        const era = MUSEUM_ERAS[currentEraIndex];
+        document.getElementById("room-name-vi").textContent = era.roomTitleVi;
+        document.getElementById("room-name-en").textContent = era.roomTitleEn;
+        document.querySelectorAll(".era-btn").forEach((b, i) => {
+          b.classList.toggle("active", i === currentEraIndex);
+        });
+      }
+    }
+
+    function setLanguageMode(mode) {
+      document.body.classList.remove("lang-both", "lang-vi", "lang-en");
+      document.body.classList.add(`lang-${mode}`);
+      document.querySelectorAll(".hud-btn[data-lang]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.lang === mode);
+      });
+    }
+
+    let activeArtifactIndex = 0;
+    const dossierModal = document.getElementById("dossier-modal");
+    const dossierImg = document.getElementById("dossier-img");
+    const imageStage = document.getElementById("image-stage");
+
+    let imgPanX = 0;
+    let imgPanY = 0;
+    let isPanningImg = false;
+    let panStartX = 0;
+    let panStartY = 0;
+    let currentFilterPreset = "none";
+
+    function openDossierByIndex(index) {
+      if (!allArtifactsFlat.length) return;
+      activeArtifactIndex = (index + allArtifactsFlat.length) % allArtifactsFlat.length;
+      const { era, artifact } = allArtifactsFlat[activeArtifactIndex];
+
+      isDossierOpen = true;
+      Object.keys(keysPressed).forEach((k) => (keysPressed[k] = false));
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      document.getElementById("dossier-era-vi").textContent = era.periodVi;
+      document.getElementById("dossier-era-en").textContent = era.periodEn;
+      document.getElementById("dossier-title-vi").textContent = artifact.titleVi;
+      document.getElementById("dossier-title-en").textContent = artifact.titleEn;
+      document.getElementById("dossier-date-vi").textContent = `Mốc thời gian: ${artifact.dateVi}`;
+      document.getElementById("dossier-date-en").textContent = `Date: ${artifact.dateEn}`;
+      document.getElementById("dossier-code-vi").textContent = `Mã hiện vật: ${artifact.code}`;
+      document.getElementById("dossier-code-en").textContent = `Catalog ID: ${artifact.code}`;
+      document.getElementById("dossier-source-vi").textContent = `Nguồn: ${artifact.sourceVi}`;
+      document.getElementById("dossier-source-en").textContent = `Source: ${artifact.sourceEn}`;
+      document.getElementById("dossier-context-vi").textContent = artifact.contextVi;
+      document.getElementById("dossier-context-en").textContent = artifact.contextEn;
+      document.getElementById("dossier-desc-vi").textContent = artifact.descVi;
+      document.getElementById("dossier-desc-en").textContent = artifact.descEn;
+      document.getElementById("dossier-event-vi").textContent = artifact.eventVi;
+      document.getElementById("dossier-event-en").textContent = artifact.eventEn;
+      document.getElementById("dossier-sig-vi").textContent = artifact.sigVi;
+      document.getElementById("dossier-sig-en").textContent = artifact.sigEn;
+      document.getElementById("dossier-counter-vi").textContent =
+        `Hiện vật ${activeArtifactIndex + 1} / ${allArtifactsFlat.length} • Exhibit ${activeArtifactIndex + 1} of ${allArtifactsFlat.length}`;
+
+      resetImageEditor();
+      dossierImg.onerror = () => {
+        dossierImg.src = artifact.fallbackDataUrl;
+        document.getElementById("img-source-badge").textContent = "Bảng tư liệu lưu trữ / Archival Record";
+      };
+      dossierImg.src = artifact.activeImageUrl || artifact.fallbackDataUrl;
+      document.getElementById("img-source-badge").textContent = artifact.isUsingFallback
+        ? "Bảng tư liệu lưu trữ / Archival Record"
+        : "Ảnh tư liệu chính thống / Archival Photo";
+
+      dossierModal.classList.add("open");
+    }
+
+    function openArtifactListModal() {
+      openDossierByIndex(activeArtifactIndex);
+    }
+
+    function closeDossier() {
+      isDossierOpen = false;
+      dossierModal.classList.remove("open");
+    }
+
+    function navigateArtifact(delta) {
+      openDossierByIndex(activeArtifactIndex + delta);
+    }
+
+    function setStudyFilter(preset) {
+      currentFilterPreset = preset;
+      document.querySelectorAll(".tool-chip[data-filter]").forEach((chip) => {
+        chip.classList.toggle("active", chip.dataset.filter === preset);
+      });
+      updateImageTransform();
+    }
+
+    function updateImageTransform() {
+      const zoom = document.getElementById("ctrl-zoom").value;
+      const bright = document.getElementById("ctrl-bright").value;
+      const contrast = document.getElementById("ctrl-contrast").value;
+      const sat = document.getElementById("ctrl-sat").value;
+
+      document.getElementById("val-zoom").textContent = `${zoom}%`;
+      document.getElementById("val-bright").textContent = `${bright}%`;
+      document.getElementById("val-contrast").textContent = `${contrast}%`;
+      document.getElementById("val-sat").textContent = `${sat}%`;
+
+      let presetCss = "";
+      if (currentFilterPreset === "bw") presetCss = "grayscale(100%) ";
+      if (currentFilterPreset === "sepia") presetCss = "sepia(85%) ";
+
+      dossierImg.style.filter = `${presetCss}brightness(${bright}%) contrast(${contrast}%) saturate(${sat}%)`;
+      dossierImg.style.transform = `translate(${imgPanX}px, ${imgPanY}px) scale(${zoom / 100})`;
+    }
+
+    function resetImageEditor() {
+      imgPanX = 0;
+      imgPanY = 0;
+      currentFilterPreset = "none";
+      document.getElementById("ctrl-zoom").value = 100;
+      document.getElementById("ctrl-bright").value = 100;
+      document.getElementById("ctrl-contrast").value = 100;
+      document.getElementById("ctrl-sat").value = 100;
+      document.querySelectorAll(".tool-chip[data-filter]").forEach((chip) => {
+        chip.classList.toggle("active", chip.dataset.filter === "none");
+      });
+      updateImageTransform();
+    }
+
+    imageStage.addEventListener("mousedown", (e) => {
+      isPanningImg = true;
+      panStartX = e.clientX - imgPanX;
+      panStartY = e.clientY - imgPanY;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!isPanningImg) return;
+      imgPanX = e.clientX - panStartX;
+      imgPanY = e.clientY - panStartY;
+      updateImageTransform();
+    });
+    window.addEventListener("mouseup", () => {
+      isPanningImg = false;
+    });
+    imageStage.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const zoomInput = document.getElementById("ctrl-zoom");
+      const nextVal = Math.max(60, Math.min(300, Number(zoomInput.value) + (e.deltaY < 0 ? 15 : -15)));
+      zoomInput.value = nextVal;
+      updateImageTransform();
+    }, { passive: false });
+
+    function handleLocalImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        const entry = allArtifactsFlat[activeArtifactIndex];
+        entry.artifact.activeImageUrl = dataUrl;
+        entry.artifact.isUsingFallback = false;
+        dossierImg.src = dataUrl;
+        document.getElementById("img-source-badge").textContent = "Ảnh tư liệu người dùng nạp / Local Photo";
+        resetImageEditor();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    window.setLanguageMode = setLanguageMode;
+    window.openArtifactListModal = openArtifactListModal;
+    window.closeDossier = closeDossier;
+    window.navigateArtifact = navigateArtifact;
+    window.setStudyFilter = setStudyFilter;
+    window.updateImageTransform = updateImageTransform;
+    window.resetImageEditor = resetImageEditor;
+    window.handleLocalImageUpload = handleLocalImageUpload;
+
+    const clock = new THREE.Clock();
+
+    function updateMovement(dt) {
+      if (isDossierOpen) return;
+
+      let forwardInput = 0;
+      let strafeInput = 0;
+
+      if (keysPressed["KeyW"] || keysPressed["ArrowUp"]) forwardInput += 1;
+      if (keysPressed["KeyS"] || keysPressed["ArrowDown"]) forwardInput -= 1;
+      if (keysPressed["KeyD"] || keysPressed["ArrowRight"]) strafeInput += 1;
+      if (keysPressed["KeyA"] || keysPressed["ArrowLeft"]) strafeInput -= 1;
+
+      if (forwardInput === 0 && strafeInput === 0) return;
+
+      const sprint = keysPressed["ShiftLeft"] || keysPressed["ShiftRight"] ? 1.65 : 1.0;
+      const moveSpeed = player.speed * sprint * dt;
+
+      const len = Math.hypot(forwardInput, strafeInput);
+      forwardInput /= len;
+      strafeInput /= len;
+
+      const fx = -Math.sin(player.yaw);
+      const fz = -Math.cos(player.yaw);
+      const rx = Math.cos(player.yaw);
+      const rz = -Math.sin(player.yaw);
+
+      const dx = (fx * forwardInput + rx * strafeInput) * moveSpeed;
+      const dz = (fz * forwardInput + rz * strafeInput) * moveSpeed;
+
+      if (!checkCollision(player.x + dx, player.z)) {
+        player.x += dx;
+      }
+      if (!checkCollision(player.x, player.z + dz)) {
+        player.z += dz;
+      }
+
+      updateCameraTransform();
+      updateCurrentRoomHUD();
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      updateMovement(dt);
+      updateProximityInteraction();
+      renderMinimap();
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
